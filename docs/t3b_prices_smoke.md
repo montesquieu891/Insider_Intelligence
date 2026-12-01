@@ -191,3 +191,87 @@ Todo el universo L5 (3.458 emisores, ~100 minutos):
 **Salidas:**
 - `data/processed/market/price_validation_summary.parquet` (una fila por emisor)
 - `data/processed/market/price_validation_tx.parquet` (una fila por compra L5 contrastada)
+
+---
+
+> **Nota:** las secciones 1–4 describen el smoke **antes** de la Enmienda 03a. Las secciones 5 y 6 aplican las reglas vigentes (03a).
+
+## 5. Re-validación del smoke con la Enmienda 03a (offline)
+
+La re-validación usa los mismos 152 emisores y los mismos precios en caché, con 0 requests.
+
+| `validation_status` | Antes de 03a | Con 03a |
+|---|---|---|
+| `verified_match` | 102 | 101 |
+| `split_or_minor_mismatch` | 7 | 5 |
+| `ticker_reuse_suspected` | 2 | 4 |
+| `missing_dates_partial` | 0 | 1 |
+| `no_price_data_delisted` | 40 | 40 |
+| `no_price_data_other` | 1 | 1 |
+
+| Emisor | Antes | Con 03a | Motivo |
+|---|---|---|---|
+| RPT Realty | `split_or_minor_mismatch` | `ticker_reuse_suspected` | deslistado terminal el 2024-01-02; el ticker registra un split el 2025-12-31 |
+| Watford (WTRE) | `split_or_minor_mismatch` | `ticker_reuse_suspected` | absorbida el 2021-07-01, pero hay cotizaciones de WTRE hasta 2023; además 2 filas eran *Preference Shares* |
+| California Resources (CRC) | `verified_match` | `missing_dates_partial` | cobertura de fechas de 1 sobre 14 (7 %) |
+| Flagstar/NYCB (FLG) | `verified_match` (67 % en rango) | `verified_match` (100 %, error 0,8 %) | las 2 filas *Series A Preferred* quedan fuera de las estadísticas |
+
+En el smoke hay 4 filas no comunes. `off_market_price_flag` marca 87 de 2.839 compras comunes emparejadas (3,1 %).
+
+## 6. Backfill completo `--scope all_l5` (2026-12-01)
+
+**Comando:** `python -m insider_intel.market.prices --scope all_l5 --delay 0.4`, seguido de `--retry-errors` para el único error.
+
+**Descarga:**
+
+| Métrica | Valor |
+|---|---|
+| Emisores | 3.458 (152 ya en caché) |
+| Requests a Yahoo | 5.610 + 2 del reintento |
+| Rate limits | **0** |
+| Duración | 5.545 s (≈ 92 min) |
+| Estado final | **2.381 `ok`**, **1.077 `empty`**, 0 `error` |
+| Ticker distinto del primer candidato | 11 emisores |
+
+El único error fue de red (`curl (16)`, HTTP/2) en Entrada Therapeutics (`TRDA`); se resolvió con `--retry-errors` y quedó `verified_match`.
+
+**Validación** (`python -m insider_intel.market.validate_prices --quarters …`; 0 intentos de red):
+
+| `validation_status` | Universo L5 (3.458) | % compras L5 (34.642) | Clusters ≥ 2 (1.580) | Clusters ≥ 3 (838) | % compras C3 (16.336) |
+|---|---|---|---|---|---|
+| `verified_match` | 2.170 (62,8 %) | 68,6 % | 995 | 524 (62,5 %) | **70,1 %** |
+| `split_or_minor_mismatch` | 54 | 0,7 % | 28 | 20 | 1,1 % |
+| `ticker_reuse_suspected` | 131 (3,8 %) | 3,8 % | 48 | 30 | 4,0 % |
+| `missing_dates_partial` | 26 | 0,9 % | 11 | 7 | 0,5 % |
+| `no_price_data_delisted` | **965 (27,9 %)** | 23,5 % | 454 | 243 (29,0 %) | 22,5 % |
+| `no_price_data_other` | 112 | 2,4 % | 44 | 14 | 1,8 % |
+
+**Detalle:**
+- **Calidad del emparejamiento:** en los `verified_match` el error mediano típico es 1,1 % (p90 4,0 %).
+- **Clase de título y precio fuera de mercado:** 244 filas no comunes (marcadas, fuera de las estadísticas). `off_market_price_flag` marca 1.237 de las 25.056 compras comunes emparejadas (4,9 %).
+- **`ticker_reuse_suspected` (131):**
+  - 61 salen por la regla post-deslistado (03a.3 paso 2) y 70 por error de precio.
+  - Por precio, los casos lucen reales: Barnes Group (`B`, hoy de otra compañía) y WW International (Yahoo devolvió `WTW`, que es Willis Towers Watson).
+  - Sturm Ruger (`RGR`, error mediano 172 %) e InnSuites (`IHT`) cotizan todavía con su ticker. **Revisar a mano**: parece un problema del dato del Form 4 o de Yahoo, no *ticker reuse*.
+- **`no_price_data_other` (112):**
+  - 18 no tienen ticker utilizable.
+  - El resto son tickers cambiados o con formato que Yahoo no reconoce (`SGMS` → Light & Wonder, `HBIA-PK`).
+  - También hay emisores todavía activos que Yahoo devolvió vacíos (`RAMP`, `DBD`); conviene reintentarlos, porque pueden ser vacíos transitorios.
+- **Controles:** FLG y TNL `verified_match`; RPT, WTRE y DCOM `ticker_reuse_suspected`; CRC `missing_dates_partial`. Todos coinciden con el smoke.
+
+### 6.1 Falsos positivos de la regla post-deslistado (03a.3 paso 2)
+
+De los 61 emisores marcados por actividad posterior al deslistado, **29 tienen precios que coinciden** (error mediano ≤ 10 % y cobertura ≥ 50 %). No son *ticker reuse*. Son de dos tipos:
+- **Siguieron cotizando en OTC** tras darse de baja del mercado o del registro: CCUR Holdings, Qualstar, WVS Financial, Hydromer, Micron Solutions, ImageWare, Autoscope.
+- **Se reorganizaron** con otro CIK manteniendo el ticker: Texas Pacific Land Trust → Texas Pacific Land Corp; Core Laboratories N.V. → Inc.
+
+**Impacto:** sólo 2 de esos 29 tienen cluster L5 ≥ 3, así que el efecto sobre la especificación primaria es chico.
+
+**Corrección propuesta (requiere Enmienda 03b, porque 03a está congelada):** aplicar el guard post-deslistado sólo cuando, además, los precios no validan (`median_rel_error > 0,10` o `pct_in_range < 0,80`). Los emisores marcados por la regla que sí validan se tratarían como `verified_match` con un flag de auditoría.
+
+### 6.2 Supervivencia (Opción A)
+
+1.077 emisores (31 %) no tienen ninguna serie en Yahoo. 965 de ellos son deslistados.
+- Representan el 23,5 % de las compras L5 del universo y el 22,5 % de las de clusters ≥ 3.
+- Esas compras no tienen precio ejecutable en la Opción A.
+- Sólo entran al reporte de atrición y a las cotas de Shumway (§6.2 del protocolo).
