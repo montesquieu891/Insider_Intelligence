@@ -16,6 +16,8 @@ dependencies = [
     "python-dotenv>=1.0",
     # Windows has no system IANA tz database; zoneinfo needs this for America/New_York.
     "tzdata>=2024.1",
+    # T3b (Option A, USD 0): free daily prices, cached immutably in data/raw/prices/.
+    "yfinance>=1.8",
 ]
 
 [project.optional-dependencies]

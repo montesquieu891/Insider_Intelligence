@@ -43,6 +43,7 @@ import duckdb
 import polars as pl
 
 from insider_intel.edgar.client import (
+    DEFAULT_CACHE_ROOT,
     MAX_REQUESTS_PER_SECOND,
     RateLimiter,
     SecClient,
@@ -55,6 +56,7 @@ from insider_intel.lakehouse.ingest import (
     check_quarters,
     parse_rate,
 )
+from insider_intel.lakehouse.offline import no_network_guard
 from insider_intel.lakehouse.tables import partition_path
 from insider_intel.market.ff_factors import MARKET_DIR
 
@@ -120,11 +122,57 @@ def ticker_candidates(raw: str | None) -> list[str]:
     return out
 
 
+_RE_YAHOO_SEP = re.compile(r"[./\s]+")
+_PLACEHOLDER_TICKERS = frozenset({"NONE", "NA", "N/A", "N.A.", "-", ""})
+
+
+def yahoo_symbols(raw: str | None) -> list[str]:
+    """Raw ticker field -> Yahoo-style symbols ('NASDAQ: brk.b' -> ['BRK-B']).
+
+    Upper-case, exchange prefix dropped, split on ',' / ';', class separators '.', '/' and
+    spaces -> '-' (EDGAR and Yahoo both write class shares as 'BRK-B'); placeholders such as
+    'NONE' are dropped.
+    """
+    if not raw:
+        return []
+    out: list[str] = []
+    for part in re.split(r"[,;]", raw.upper()):
+        p = _RE_EXCHANGE_PREFIX.sub("", part.strip()).strip()
+        if p in _PLACEHOLDER_TICKERS:
+            continue
+        sym = _RE_YAHOO_SEP.sub("-", p).strip("-")
+        if sym and sym not in _PLACEHOLDER_TICKERS and sym not in out:
+            out.append(sym)
+    return out
+
+
+def build_lookup_tickers(edgar_tickers: Sequence[str], form4_tickers: Sequence[dict[str, Any]],
+                         is_major_current: bool) -> list[str]:
+    """Ordered, de-duplicated Yahoo candidates.
+
+    Listed on a major exchange today: current EDGAR tickers first (Yahoo files the full history
+    under the current symbol after renames such as NYCB -> FLG), then Form 4 tickers from the
+    most recent to the oldest. Otherwise: only Form 4 tickers, most recent first (the current
+    EDGAR symbol of a delisted issuer is usually empty or belongs to someone else).
+    """
+    f4 = [t["ticker"] for t in sorted(form4_tickers, key=lambda x: (x["last_seen"],
+                                                                     x["first_seen"]),
+                                      reverse=True)]
+    raw = [*edgar_tickers, *f4] if is_major_current else f4
+    out: list[str] = []
+    for r in raw:
+        for s in yahoo_symbols(r):
+            if s not in out:
+                out.append(s)
+    return out
+
+
 @dataclass
 class IssuerUniverse:
     issuer_cik: str
     form4_name: str | None = None
     n_l5_rows: int = 0
+    has_l5_cluster_2plus: bool = False
     has_l5_cluster_3plus: bool = False
     form4_bdc_flag: bool = False
     form4_tickers: list[dict[str, Any]] = field(default_factory=list)  # ticker, first, last
@@ -172,8 +220,10 @@ def load_universe(root: Path, quarters: Sequence[str]) -> dict[str, IssuerUniver
     purchases = con.execute("select issuer_cik, transaction_date, accession_number from pl "
                             "where L5").fetchall()
     for e in build_episodes(purchases, owners_by_acc):
-        if e.economic_units >= 3 and e.issuer_cik in uni:
-            uni[e.issuer_cik].has_l5_cluster_3plus = True
+        if e.issuer_cik in uni and e.economic_units >= 2:
+            uni[e.issuer_cik].has_l5_cluster_2plus = True
+            if e.economic_units >= 3:
+                uni[e.issuer_cik].has_l5_cluster_3plus = True
     for cik in CONTROL_CIKS:
         if cik not in uni:
             uni[cik] = IssuerUniverse(cik, in_l5_universe=False)
@@ -222,7 +272,18 @@ def extract_master_row(sub: dict[str, Any], u: IssuerUniverse) -> dict[str, Any]
     f15 = dates_of(lambda f: bool(RE_FORM_15.match(f)))
     k10 = dates_of(lambda f: f in FORMS_10K)
     q10 = dates_of(lambda f: f in FORMS_10Q)
+    fpi_d = dates_of(lambda f: f in FPI_FORMS)
+    fund_d = dates_of(lambda f: f in FUND_BDC_FORMS)
     all_d = [d for _, d in pairs if d is not None]
+    last_periodic = max([*k10[-1:], *q10[-1:]], default=None)
+    exit_d = sorted([*f25, *f15])
+    if not exit_d:
+        terminal_date = None
+    elif last_periodic is None:
+        terminal_date = exit_d[-1]
+    else:
+        after = [d for d in exit_d if d >= last_periodic]
+        terminal_date = after[0] if after else exit_d[-1]
 
     tickers = [t for t in (sub.get("tickers") or []) if t]
     exchanges = [x for x in (sub.get("exchanges") or []) if x]
@@ -236,6 +297,9 @@ def extract_master_row(sub: dict[str, Any], u: IssuerUniverse) -> dict[str, Any]
     edgar_norm = {c for t in tickers for c in ticker_candidates(t)}
     last_cands = ticker_candidates(u.form4_last_ticker)
     mismatch = None if not last_cands else not any(c in edgar_norm for c in last_cands)
+    is_major = any(x.strip().upper() in MAJOR_US_EXCHANGES for x in exchanges)
+    is_terminal = (not is_major and bool(exit_d)
+                   and (last_periodic is None or last_periodic <= exit_d[-1]))
     return {
         "issuer_cik": u.issuer_cik,
         "edgar_name": sub.get("name"),
@@ -249,12 +313,15 @@ def extract_master_row(sub: dict[str, Any], u: IssuerUniverse) -> dict[str, Any]
         "edgar_tickers": tickers,
         "edgar_exchanges": exchanges,
         "former_names_count": len(sub.get("formerNames") or []),
-        "is_major_us_exchange_current": any(x.strip().upper() in MAJOR_US_EXCHANGES
-                                            for x in exchanges),
+        "is_major_us_exchange_current": is_major,
         "is_spac_sic": sic == SPAC_SIC,
         "is_fpi": bool(form_set & FPI_FORMS),
+        "first_fpi_form_date": fpi_d[0] if fpi_d else None,
+        "last_fpi_form_date": fpi_d[-1] if fpi_d else None,
         "is_fund_or_bdc_edgar": bool(fund_evidence),
         "fund_bdc_evidence": fund_evidence,
+        "first_fund_bdc_form_date": fund_d[0] if fund_d else None,
+        "last_fund_bdc_form_date": fund_d[-1] if fund_d else None,
         "recent_oldest_filing_date": min(all_d) if all_d else None,
         "recent_filings_count": len(pairs),
         "has_paginated_older_filings": len((sub.get("filings") or {}).get("files") or []) > 0,
@@ -265,10 +332,17 @@ def extract_master_row(sub: dict[str, Any], u: IssuerUniverse) -> dict[str, Any]
         "first_form_15_date": f15[0] if f15 else None,
         "last_10k_date": k10[-1] if k10 else None,
         "last_10q_date": q10[-1] if q10 else None,
+        "last_periodic_report_date": last_periodic,
+        "terminal_event_date": terminal_date,
+        "is_terminal_delisted": is_terminal,
+        "form25_but_still_reporting": bool(f25) and last_periodic is not None
+                                      and last_periodic > f25[-1],
         "last_any_filing_date": max(all_d) if all_d else None,
         "form4_tickers": u.form4_tickers,
         "form4_last_ticker": u.form4_last_ticker,
         "ticker_mismatch_flag": mismatch,
+        "lookup_tickers": build_lookup_tickers(tickers, u.form4_tickers, is_major),
+        "has_l5_cluster_2plus": u.has_l5_cluster_2plus,
         "has_l5_cluster_3plus": u.has_l5_cluster_3plus,
         "n_l5_rows": u.n_l5_rows,
         "in_l5_universe": u.in_l5_universe,
@@ -283,12 +357,17 @@ MASTER_SCHEMA: dict[str, pl.DataType] = {
     "sic": S, "sic_description": S, "category": S, "state_of_incorporation": S,
     "fiscal_year_end": S, "edgar_tickers": LS, "edgar_exchanges": LS,
     "former_names_count": pl.Int32, "is_major_us_exchange_current": B, "is_spac_sic": B,
-    "is_fpi": B, "is_fund_or_bdc_edgar": B, "fund_bdc_evidence": LS,
+    "is_fpi": B, "first_fpi_form_date": D, "last_fpi_form_date": D,
+    "is_fund_or_bdc_edgar": B, "fund_bdc_evidence": LS, "first_fund_bdc_form_date": D,
+    "last_fund_bdc_form_date": D,
     "recent_oldest_filing_date": D, "recent_filings_count": pl.Int32,
     "has_paginated_older_filings": B, "has_form_25": B, "first_form_25_date": D,
     "last_form_25_date": D, "has_form_15": B, "first_form_15_date": D, "last_10k_date": D,
-    "last_10q_date": D, "last_any_filing_date": D, "form4_tickers": pl.List(_TICKER_SPAN),
-    "form4_last_ticker": S, "ticker_mismatch_flag": B, "has_l5_cluster_3plus": B,
+    "last_10q_date": D, "last_periodic_report_date": D, "terminal_event_date": D,
+    "is_terminal_delisted": B, "form25_but_still_reporting": B,
+    "last_any_filing_date": D, "form4_tickers": pl.List(_TICKER_SPAN),
+    "form4_last_ticker": S, "ticker_mismatch_flag": B, "lookup_tickers": LS,
+    "has_l5_cluster_2plus": B, "has_l5_cluster_3plus": B,
     "n_l5_rows": pl.Int32, "in_l5_universe": B, "form4_bdc_flag": B,
 }
 QUALITY_SCHEMA = {"issuer_cik": S, "code": S, "message": S}
@@ -298,6 +377,8 @@ def failed_row(u: IssuerUniverse, status: str) -> dict[str, Any]:
     """Row for an issuer whose submissions could not be read: EDGAR fields stay null."""
     return {"issuer_cik": u.issuer_cik, "fetch_status": status, "form4_name": u.form4_name,
             "form4_tickers": u.form4_tickers, "form4_last_ticker": u.form4_last_ticker,
+            "lookup_tickers": build_lookup_tickers([], u.form4_tickers, False),
+            "has_l5_cluster_2plus": u.has_l5_cluster_2plus,
             "has_l5_cluster_3plus": u.has_l5_cluster_3plus, "n_l5_rows": u.n_l5_rows,
             "in_l5_universe": u.in_l5_universe, "form4_bdc_flag": u.form4_bdc_flag}
 
@@ -311,15 +392,22 @@ def submissions_relpath(cik: str) -> str:
     return f"submissions/CIK{cik10(cik)}.json"
 
 
-def process_one(client: SecClient, u: IssuerUniverse
+def process_one(client: SecClient | None, u: IssuerUniverse, cache_root: Path = DEFAULT_CACHE_ROOT
                 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    """``client=None`` = offline re-parse: read only the cached JSON, never fetch."""
     url = SUBMISSIONS_URL.format(cik=cik10(u.issuer_cik))
-    try:
-        path = client.fetch(url, submissions_relpath(u.issuer_cik))
-    except SecHttpError as exc:
-        code = f"http_{exc.status_code}" if exc.status_code else "transport_error"
-        return failed_row(u, code), [{"issuer_cik": u.issuer_cik, "code": code,
-                                      "message": str(exc)}]
+    if client is None:
+        path = cache_root / submissions_relpath(u.issuer_cik)
+        if not path.is_file():
+            return failed_row(u, "not_cached"), [{"issuer_cik": u.issuer_cik,
+                                                  "code": "not_cached", "message": str(path)}]
+    else:
+        try:
+            path = client.fetch(url, submissions_relpath(u.issuer_cik))
+        except SecHttpError as exc:
+            code = f"http_{exc.status_code}" if exc.status_code else "transport_error"
+            return failed_row(u, code), [{"issuer_cik": u.issuer_cik, "code": code,
+                                          "message": str(exc)}]
     try:
         sub = json.loads(path.read_bytes())
         if not isinstance(sub, dict):
@@ -341,15 +429,17 @@ def process_one(client: SecClient, u: IssuerUniverse
     return row, events
 
 
-def run_batch(client: SecClient, issuers: Sequence[IssuerUniverse], workers: int
+def run_batch(client: SecClient | None, issuers: Sequence[IssuerUniverse], workers: int,
+              cache_root: Path = DEFAULT_CACHE_ROOT
               ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     rows: list[dict[str, Any]] = []
     events: list[dict[str, str]] = []
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        for i, (row, ev) in enumerate(pool.map(lambda u: process_one(client, u), issuers), 1):
+        for i, (row, ev) in enumerate(
+                pool.map(lambda u: process_one(client, u, cache_root), issuers), 1):
             rows.append(row)
             events.extend(ev)
-            if i % 250 == 0:
+            if i % 250 == 0 and client is not None:
                 log.info("progress %d/%d (net %d, cache %d)", i, len(issuers),
                          client.network_requests, client.cache_hits)
     return rows, events
@@ -382,6 +472,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help=f"global req/s (hard maximum {MAX_REQUESTS_PER_SECOND})")
     p.add_argument("--root", type=Path, default=LAKEHOUSE_ROOT, help="lakehouse root")
     p.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    p.add_argument("--reparse-cached", action="store_true",
+                   help="OFFLINE: rebuild the master from data/raw/submissions/ only (socket "
+                        "guard active, no SecClient; a missing JSON is recorded as not_cached)")
+    p.add_argument("--cache-root", type=Path, default=DEFAULT_CACHE_ROOT,
+                   help=argparse.SUPPRESS)
     return p
 
 
@@ -416,17 +511,25 @@ def main(argv: Sequence[str] | None = None, client: SecClient | None = None) -> 
              sum(u.in_l5_universe for u in uni.values()), len(issuers),
              f"md5 first {args.limit} + controls" if args.limit else "all + controls")
     t0 = time.monotonic()
-    own = client is None
-    client = client or SecClient(rate_limiter=RateLimiter.from_rate(args.rate))
-    try:
-        rows, events = run_batch(client, issuers, args.workers)
-    finally:
-        if own:
-            client.close()
+    if args.reparse_cached:
+        with no_network_guard() as guard:
+            rows, events = run_batch(None, issuers, args.workers, args.cache_root)
+        net = {"mode": "reparse_cached", "network_requests": 0,
+               "socket_guard_attempts": guard["attempts"],
+               "cache_hits": sum(r["fetch_status"] != "not_cached" for r in rows),
+               "transport_errors": 0}
+    else:
+        own = client is None
+        client = client or SecClient(rate_limiter=RateLimiter.from_rate(args.rate))
+        try:
+            rows, events = run_batch(client, issuers, args.workers)
+        finally:
+            if own:
+                client.close()
+        net = {"mode": "fetch", "network_requests": client.network_requests,
+               "cache_hits": client.cache_hits, "transport_errors": client.transport_errors}
     meta = {"quarters": qs, "limit": args.limit, "workers": args.workers, "rate": args.rate,
-            "selected": len(issuers), "controls": list(CONTROL_CIKS),
-            "network_requests": client.network_requests, "cache_hits": client.cache_hits,
-            "transport_errors": client.transport_errors,
+            "selected": len(issuers), "controls": list(CONTROL_CIKS), **net,
             "duration_seconds": round(time.monotonic() - t0, 2),
             "status_counts": dict(pl.Series([r["fetch_status"] for r in rows]).value_counts()
                                   .iter_rows()),
