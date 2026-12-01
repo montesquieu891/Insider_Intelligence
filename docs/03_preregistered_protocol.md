@@ -228,3 +228,76 @@ La especificación primaria queda en **750 clusters / 571 emisores, igual que co
 
 - Filings L4: 9,4 % pre-mercado (< 09:30 ET), 31,1 % intradía, 59,5 % post-cierre (≥ 16:00 ET); 0 sin `ACCEPTANCE-DATETIME`.
 - `filing_lag_days` L4: mediana 2, p90 5, p99 147; 4,7 % > 15 días.
+
+---
+
+## Enmienda 03a (Pre-T4, sin observar retornos)
+
+**Fecha:** 2026-12-01.
+
+**Origen:** auditoría del smoke de T3b (`docs/t3b_prices_smoke.md`). Para fijar estas precisiones sólo se compararon **niveles de precio** del Form 4 contra el rango diario de mercado. No se calculó ningún retorno, alfa ni event study, y no se usó ningún evento del holdout.
+
+**Forma:** la enmienda se registra dentro de este documento por decisión del investigador. La versión original queda congelada en el tag `t2-prereg-baseline` (SHA-256 `826ece4e…`). `CLAUDE.md` §2 lista ambos hashes.
+
+**Alcance:** las reglas de abajo **se agregan** a §1.1 (elegibilidad de filas) y **reemplazan la clasificación de §6.1**. Todo lo demás queda sin cambios.
+
+### 03a.1 Sólo acción común (`is_common_equity_title`)
+
+Una fila es elegible sólo si `is_common_equity_title(security_title) = True`. La función es determinística (`src/insider_intel/market/security_class.py`) y se evalúa sobre el título en minúsculas:
+
+1. **Nunca es común** si el título contiene alguna de estas palabras:
+   - preferidas y depositarias: `preferred`, `preference`, `pref`, `pfd`, `depositary`, `depository`, `ads`, `adss`;
+   - deuda: `note(s)`, `debenture(s)`, `bond(s)`;
+   - derivados: `warrant(s)`, `right(s)`, `option(s)`, `phantom`.
+2. **`series <letra>` y `unit(s)`** no son comunes salvo que el título diga también `common`. Así se conservan "Series A Common Stock" y las "Common Units" de MLPs.
+3. **Cualquier otro título no vacío** es común: "Common Stock", "Class A Common Stock", "Ordinary Shares", "Common Shares of Beneficial Interest".
+4. **Título vacío** → no elegible.
+
+Efecto sobre el piloto: excluye **442 de 34.642** filas L5 (1,3 %), por ejemplo "Series A Preferred Stock" de Flagstar/NYCB, ADS, unidades LLC/LP y acciones depositarias. Las filas se conservan marcadas; nunca se borran.
+
+### 03a.2 Exclusión primaria de compras fuera de mercado (`off_market_price_flag`)
+
+**Regla.** Para cada fila elegible emparejada con un día de mercado (el mismo día o ±1 día hábil, §6.1 de `validate_prices.py`):
+
+$$\text{off\_market\_price\_flag} = \lnot\,\big(0{,}85 \cdot \text{nominal\_low} \le \text{price\_per\_share} \le 1{,}15 \cdot \text{nominal\_high}\big)$$
+
+Los precios nominales se reconstruyen deshaciendo **todos** los splits del ticker hasta la fecha de descarga: $\text{nominal} = x \cdot \prod_{\text{splits posteriores}} r$, verificado con AAPL 4:1 y 27 emisores reales.
+
+**Aplicación:**
+- Las filas con `off_market_price_flag = True` **se excluyen de la especificación primaria** antes de calcular unidades económicas, materialidad y gatillo (§1.2–§1.3).
+- Capturan compras al precio de IPO u oferta, o colocaciones, que no traen footnote (Castle Biosciences, Peloton, Gossamer, BioCryst, Datadog).
+- Una fila sin día de mercado emparejado tiene el flag nulo: esta regla no la excluye y queda sujeta a §3 y a 03a.3.
+
+**Efecto en el smoke de T3b:** 87 de las 2.839 filas comunes emparejadas (3,1 %).
+
+### 03a.3 *Ticker reuse* post-deslistado, cobertura mínima y validación a nivel evento
+
+Cada emisor recibe exactamente un `validation_status` (`src/insider_intel/market/validate_prices.py`). Las reglas se evalúan en este orden:
+
+1. **Sin serie de precios:** `no_price_data_delisted` o `no_price_data_other`. No hay precio ejecutable; esos eventos se tratan sólo por atrición (§6.2).
+2. **`post_delisting_activity_flag`:**
+   - Se activa si `is_terminal_delisted = True` y la serie o el historial de splits del ticker tienen fechas posteriores a `terminal_event_date + 30` días corridos.
+   - Resultado: el símbolo pertenece hoy a otro emisor y el emisor queda `ticker_reuse_suspected`, **sea cual sea el error de precio**.
+   - Ejemplos: RPT Realty (split de 2025 de otra compañía), Watford (serie posterior a su absorción en 2021), Dime/DCOM.
+3. **`missing_dates_partial`** si ninguna fila común emparejó, **o** si el emisor calificaría como `verified_match` pero cubre menos del 50 % de las fechas (`pct_tx_dates_covered < 0,50`, sobre filas comunes). Caso típico: California Resources, que cotiza nueva tras su reestructuración de 2020 con 1 de 14 fechas cubiertas.
+4. **`verified_match`** si (al menos 80 % de las filas en el rango nominal ±10 % **o** error mediano contra el cierre ≤ 10 %) y la cobertura es ≥ 50 %.
+5. **`ticker_reuse_suspected`** si el error mediano es > 35 % y menos del 40 % de las filas está en rango.
+6. **`split_or_minor_mismatch`** en cualquier otro caso.
+
+**Admisión de eventos (reemplaza la regla de "≥ 50 % de filas `anomalous`" de §6.1):**
+
+| `validation_status` del emisor | Eventos |
+|---|---|
+| `verified_match` | admisibles (sujetos a 03a.1, 03a.2 y §3) |
+| `missing_dates_partial`, `split_or_minor_mismatch` | **validación a nivel evento:** el evento es admisible sólo si **todas** sus filas comunes elegibles emparejan con un día de mercado y caen en el rango nominal ±10 % |
+| `ticker_reuse_suspected` | excluidos |
+| `no_price_data_*` | sin precio ejecutable; entran sólo al reporte de atrición y a las cotas de Shumway (§6.2) |
+
+### 03a.4 Precisiones de implementación del universo (§3), sin cambio de regla
+
+- **Mercados mayores:** el conjunto queda fijado en {NYSE, Nasdaq, NYSE American, Cboe BZX, ARCA}, con coincidencia exacta del nombre de EDGAR sin distinguir mayúsculas. `TXSE` (inoperativa en 2019–2022), `OTC` y la etiqueta genérica `CBOE` quedan fuera. Como `exchanges` de EDGAR es el estado vigente, la condición de mercado a τ se verifica con la serie de precios y no con este campo.
+- **FPI a τ:** el último reporte anual presentado antes de τ (`annual_report_forms`: `10-K`/`10-K/A` vs. `20-F`/`20-F/A`) determina el régimen. Haber presentado alguna vez un 6-K no alcanza (Adams Resources, Teva desde 2018).
+- **BDC a τ:**
+  - Es BDC si tiene un N-54A presentado antes de τ sin un N-54C posterior a ese N-54A y también anterior a τ. El N-54C **retira** la elección de BDC.
+  - Fondo cerrado a τ: tiene algún formulario de fondo activo (N-2, N-2/A, N-CSR, N-CSRS, N-PORT, 497) presentado en los **15 meses** previos a τ.
+  - En todos los casos se suma `811-`/`814-` en el Form 4.

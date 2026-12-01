@@ -21,15 +21,24 @@ prices are multiplied by 0.1. Split ratios come from the FULL split history of t
 Matching: the transaction date itself if it is a trading day of the series, else the closest
 trading day within +/- 1 business day (Mon-Fri distance; ties -> the earlier day).
 
-Status per issuer (exactly one):
+Only common-equity purchases (``is_common_equity_title``, Amendment 03a) enter the statistics;
+the other rows are kept in the transaction table, flagged, never deleted.
+
+Status per issuer (exactly one, evaluated in this order; Amendment 03a):
   no_price_data_delisted   no usable series and is_terminal_delisted (or no current exchange +
                            Form 25/15)
   no_price_data_other      no usable series otherwise (empty, error or not attempted)
-  missing_dates_partial    series exists but matches none of the L5 transaction dates
-  verified_match           pct_in_range >= 0.80 or median_rel_error <= 0.10
+  ticker_reuse_suspected   post_delisting_activity_flag: issuer is terminally delisted and the
+                           ticker shows quotes or splits after terminal_event_date + 30 days
+  missing_dates_partial    series matches none of the common-equity L5 dates, or it would be
+                           verified_match with pct_tx_dates_covered < 0.50
+  verified_match           (pct_in_range >= 0.80 or median_rel_error <= 0.10) and coverage >= 0.50
   ticker_reuse_suspected   median_rel_error > 0.35 and pct_in_range < 0.40
-  split_or_minor_mismatch  every other case with matched dates (error in (0.10, 0.35] or
-                           40-80 % in range, or > 0.35 with >= 40 % in range)
+  split_or_minor_mismatch  every other case with matched dates
+
+Per transaction, ``off_market_price_flag`` = the Form 4 price is outside
+[0.85 * nominal_low, 1.15 * nominal_high] of the matched day (IPO / offering prices without a
+footnote). It is a flag for the pre-registered exclusion of 03a, not used in the statuses.
 """
 
 from __future__ import annotations
@@ -53,14 +62,18 @@ from insider_intel.lakehouse.offline import NetworkAttempted, no_network_guard
 from insider_intel.market.edgar_master import DEFAULT_OUT as MASTER_PATH
 from insider_intel.market.ff_factors import MARKET_DIR
 from insider_intel.market.prices import PRICES_DIR, price_path, read_status
+from insider_intel.market.security_class import is_common_equity_title
 
 log = logging.getLogger("insider_intel.validate_prices")
 
 SUMMARY_PATH = MARKET_DIR / "price_validation_summary.parquet"
 TX_PATH = MARKET_DIR / "price_validation_tx.parquet"
 RANGE_TOL = 0.10  # in_nominal_range: low * 0.90 <= p <= high * 1.10
+OFF_MARKET_TOL = 0.15  # off_market_price_flag: outside [0.85 * low, 1.15 * high] (03a)
 VERIFIED_PCT, VERIFIED_ERR = 0.80, 0.10
 MINOR_PCT_LO, REUSE_ERR = 0.40, 0.35
+MIN_DATE_COVERAGE = 0.50  # 03a: verified_match needs >= 50 % of common L5 dates matched
+POST_DELISTING_GRACE_DAYS = 30  # 03a: quotes/splits after terminal_event_date + 30 d = reuse
 STATUSES = ("verified_match", "split_or_minor_mismatch", "ticker_reuse_suspected",
             "missing_dates_partial", "no_price_data_delisted", "no_price_data_other")
 
@@ -108,37 +121,68 @@ def match_trading_day(d: date, trading_days: set[date]) -> date | None:
     return None
 
 
+def post_delisting_activity(terminal_event_date: date | None, is_terminal: bool | None,
+                            price_dates: Iterable[date], split_dates: Iterable[date]) -> bool:
+    """True when a terminally delisted issuer's ticker still quotes or splits more than 30 days
+    after its terminal event: the symbol now belongs to someone else (03a)."""
+    if not is_terminal or terminal_event_date is None:
+        return False
+    cutoff = terminal_event_date + timedelta(days=POST_DELISTING_GRACE_DAYS)
+    return any(d > cutoff for d in price_dates) or any(d > cutoff for d in split_dates)
+
+
 @dataclass
 class IssuerCheck:
-    n_tx_total: int
-    n_tx_checked: int
+    n_tx_total: int  # all L5 purchases of the issuer (any security class)
+    n_tx_checked: int  # common-equity purchases matched to a market day
     pct_in_range: float | None
     median_rel_error: float | None
+    n_tx_common: int | None = None  # common-equity purchases (None = all are common)
+
+    @property
+    def coverage(self) -> float | None:
+        base = self.n_tx_total if self.n_tx_common is None else self.n_tx_common
+        return (self.n_tx_checked / base) if base else None
 
 
-def classify(has_series: bool, check: IssuerCheck | None, delisted: bool) -> str:
+def classify(has_series: bool, check: IssuerCheck | None, delisted: bool,
+             post_delisting: bool = False) -> str:
     if not has_series:
         return "no_price_data_delisted" if delisted else "no_price_data_other"
+    if post_delisting:
+        return "ticker_reuse_suspected"
     if check is None or check.n_tx_checked == 0:
         return "missing_dates_partial"
     pct, err = check.pct_in_range or 0.0, check.median_rel_error
     if pct >= VERIFIED_PCT or (err is not None and err <= VERIFIED_ERR):
+        cov = check.coverage
+        if cov is not None and cov < MIN_DATE_COVERAGE:
+            return "missing_dates_partial"
         return "verified_match"
     if err is not None and err > REUSE_ERR and pct < MINOR_PCT_LO:
         return "ticker_reuse_suspected"
     return "split_or_minor_mismatch"
 
 
-def check_transactions(nominal: pl.DataFrame, txs: Sequence[tuple[date, float, str, int]]
+def check_transactions(nominal: pl.DataFrame, txs: Sequence[tuple[Any, ...]]
                        ) -> tuple[IssuerCheck, list[dict[str, Any]]]:
-    """txs = (transaction_date, price_per_share, accession_number, line_number)."""
+    """txs = (transaction_date, price_per_share, accession_number, line_number[, security_title]).
+
+    Without a title the row is treated as common equity. Only common-equity rows enter the
+    statistics; every row gets the flags.
+    """
     by_day = {r["date"]: r for r in nominal.iter_rows(named=True)}
     days = set(by_day)
     rows, in_range, errs = [], [], []
-    for d, p, acc, line in txs:
+    n_common = 0
+    for d, p, acc, line, *rest in txs:
+        title = rest[0] if rest else None
+        common = is_common_equity_title(title) if rest else True
+        n_common += common
         m = match_trading_day(d, days)
         rec: dict[str, Any] = {"transaction_date": d, "price_per_share": p,
-                               "accession_number": acc, "line_number": line, "market_date": m}
+                               "accession_number": acc, "line_number": line, "market_date": m,
+                               "security_title": title, "is_common_equity_title": common}
         if m is not None:
             r = by_day[m]
             lo, hi, cl = r["nominal_low"], r["nominal_high"], r["nominal_close"]
@@ -147,15 +191,18 @@ def check_transactions(nominal: pl.DataFrame, txs: Sequence[tuple[date, float, s
                 e = abs(p - cl) / cl
                 rec.update(nominal_low=lo, nominal_high=hi, nominal_close=cl,
                            cum_split_after=r["cum_split_after"], in_nominal_range=ok,
-                           rel_error_close=e)
-                in_range.append(ok)
-                errs.append(e)
+                           rel_error_close=e,
+                           off_market_price_flag=not (lo * (1 - OFF_MARKET_TOL) <= p
+                                                      <= hi * (1 + OFF_MARKET_TOL)))
+                if common:
+                    in_range.append(ok)
+                    errs.append(e)
             else:
                 rec["market_date"] = None
         rows.append(rec)
     n = len(errs)
     return IssuerCheck(len(txs), n, (sum(in_range) / n) if n else None,
-                       statistics.median(errs) if n else None), rows
+                       statistics.median(errs) if n else None, n_common), rows
 
 
 # ----------------------------------------------------------------------------
@@ -165,33 +212,39 @@ def check_transactions(nominal: pl.DataFrame, txs: Sequence[tuple[date, float, s
 
 TX_SCHEMA = {"issuer_cik": pl.Utf8, "ticker_used": pl.Utf8, "transaction_date": pl.Date,
              "price_per_share": pl.Float64, "accession_number": pl.Utf8, "line_number": pl.Int32,
+             "security_title": pl.Utf8, "is_common_equity_title": pl.Boolean,
              "market_date": pl.Date, "nominal_low": pl.Float64, "nominal_high": pl.Float64,
              "nominal_close": pl.Float64, "cum_split_after": pl.Float64,
-             "in_nominal_range": pl.Boolean, "rel_error_close": pl.Float64}
+             "in_nominal_range": pl.Boolean, "rel_error_close": pl.Float64,
+             "off_market_price_flag": pl.Boolean}
 SUMMARY_SCHEMA = {
     "issuer_cik": pl.Utf8, "validation_status": pl.Utf8, "fetch_status": pl.Utf8,
     "ticker_used": pl.Utf8, "tickers_tried": pl.List(pl.Utf8), "price_rows": pl.Int32,
     "price_min_date": pl.Date, "price_max_date": pl.Date, "n_splits_all": pl.Int32,
-    "n_tx_total": pl.Int32, "n_tx_checked": pl.Int32, "pct_tx_dates_covered": pl.Float64,
-    "pct_in_range": pl.Float64, "median_rel_error": pl.Float64, "is_terminal_delisted": pl.Boolean,
+    "n_tx_total": pl.Int32, "n_tx_non_common": pl.Int32, "n_tx_checked": pl.Int32,
+    "pct_tx_dates_covered": pl.Float64, "pct_in_range": pl.Float64,
+    "median_rel_error": pl.Float64, "n_off_market": pl.Int32,
+    "post_delisting_activity_flag": pl.Boolean, "is_terminal_delisted": pl.Boolean,
+    "terminal_event_date": pl.Date,
     "has_l5_cluster_3plus": pl.Boolean, "has_l5_cluster_2plus": pl.Boolean,
     "edgar_name": pl.Utf8, "lookup_tickers": pl.List(pl.Utf8),
 }
 
 
 def load_l5_transactions(root: Path, quarters: Sequence[str]
-                         ) -> dict[str, list[tuple[date, float, str, int]]]:
+                         ) -> dict[str, list[tuple[date, float, str, int, str | None]]]:
     con = connect(root, quarters)
-    out: dict[str, list[tuple[date, float, str, int]]] = defaultdict(list)
-    for cik, d, p, acc, line in con.execute(
-            "select issuer_cik, transaction_date, price_per_share, accession_number, line_number "
-            "from pl where L5 and price_per_share > 0 and transaction_date is not null "
+    out: dict[str, list[tuple[date, float, str, int, str | None]]] = defaultdict(list)
+    for cik, d, p, acc, line, title in con.execute(
+            "select issuer_cik, transaction_date, price_per_share, accession_number, line_number, "
+            "security_title from pl where L5 and price_per_share > 0 "
+            "and transaction_date is not null "
             "order by issuer_cik, transaction_date, accession_number, line_number").fetchall():
-        out[cik].append((d, float(p), acc, int(line)))
+        out[cik].append((d, float(p), acc, int(line), title))
     return out
 
 
-def validate_issuer(cik: str, mrow: dict[str, Any], txs: Sequence[tuple[date, float, str, int]],
+def validate_issuer(cik: str, mrow: dict[str, Any], txs: Sequence[tuple[Any, ...]],
                     prices_root: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     st = read_status(cik, prices_root) or {}
     delisted = bool(mrow.get("is_terminal_delisted")) or (
@@ -201,11 +254,14 @@ def validate_issuer(cik: str, mrow: dict[str, Any], txs: Sequence[tuple[date, fl
     has_series = st.get("status") == "ok" and pp.is_file()
     check, tx_rows, prices = None, [], None
     splits = [(date.fromisoformat(d), float(r)) for d, r in st.get("splits_all") or []]
+    post_delisting = False
     if has_series:
         prices = reconstruct_nominal(pl.read_parquet(pp).sort("date"), splits)
         check, tx_rows = check_transactions(prices, txs)
-    status = classify(has_series, check, delisted)
-    covered = (check.n_tx_checked / check.n_tx_total) if check and check.n_tx_total else None
+        post_delisting = post_delisting_activity(
+            mrow.get("terminal_event_date"), mrow.get("is_terminal_delisted"),
+            prices["date"].to_list(), [d for d, _ in splits])
+    status = classify(has_series, check, delisted, post_delisting)
     summary = {
         "issuer_cik": cik, "validation_status": status,
         "fetch_status": st.get("status", "not_attempted"), "ticker_used": st.get("ticker_used"),
@@ -214,10 +270,15 @@ def validate_issuer(cik: str, mrow: dict[str, Any], txs: Sequence[tuple[date, fl
         "price_min_date": prices["date"].min() if prices is not None else None,
         "price_max_date": prices["date"].max() if prices is not None else None,
         "n_splits_all": len(splits), "n_tx_total": len(txs),
-        "n_tx_checked": check.n_tx_checked if check else 0, "pct_tx_dates_covered": covered,
+        "n_tx_non_common": sum(not r["is_common_equity_title"] for r in tx_rows),
+        "n_tx_checked": check.n_tx_checked if check else 0,
+        "pct_tx_dates_covered": check.coverage if check else None,
         "pct_in_range": check.pct_in_range if check else None,
         "median_rel_error": check.median_rel_error if check else None,
+        "n_off_market": sum(bool(r.get("off_market_price_flag")) for r in tx_rows),
+        "post_delisting_activity_flag": post_delisting,
         "is_terminal_delisted": mrow.get("is_terminal_delisted"),
+        "terminal_event_date": mrow.get("terminal_event_date"),
         "has_l5_cluster_3plus": mrow.get("has_l5_cluster_3plus"),
         "has_l5_cluster_2plus": mrow.get("has_l5_cluster_2plus"),
         "edgar_name": mrow.get("edgar_name") or mrow.get("form4_name"),

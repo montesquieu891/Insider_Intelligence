@@ -335,3 +335,107 @@ def test_validate_issuer_end_to_end_offline(tmp_path) -> None:
                               txs, tmp_path)
     assert s["validation_status"] == "no_price_data_delisted"
     assert s["fetch_status"] == "not_attempted"
+
+
+# ----------------------------------------------------------------------------
+# Amendment 03a (T3b audit): N-54A/N-54C, FPI annual reports, common equity, reuse guard
+# ----------------------------------------------------------------------------
+
+
+def test_n54c_closes_bdc_regime_and_does_not_extend_it() -> None:
+    r = em.extract_master_row(_sub(["N-54A", "N-2", "10-K", "N-54C", "10-K"],
+                                   ["2011-04-01", "2012-01-01", "2013-03-01", "2018-04-02",
+                                    "2022-03-01"]), _u())
+    assert r["last_n54a_date"] == date(2011, 4, 1) and r["last_n54c_date"] == date(2018, 4, 2)
+    assert r["bdc_election_withdrawn"] is True
+    assert r["last_fund_bdc_form_date"] == date(2012, 1, 1)  # N-54C is not an active form
+    assert r["is_fund_or_bdc_edgar"] and "N-54C" in r["fund_bdc_evidence"]  # history kept
+    r = em.extract_master_row(_sub(["N-54C", "N-54A"], ["2015-01-01", "2020-01-01"]), _u())
+    assert r["bdc_election_withdrawn"] is False  # re-elected after the withdrawal
+
+
+def test_annual_report_forms_and_last_10k_before_2019() -> None:
+    r = em.extract_master_row(_sub(["20-F", "10-K", "10-K/A", "10-Q", "10-K", "6-K"],
+                                   ["2017-03-01", "2018-02-20", "2018-04-01", "2018-05-01",
+                                    "2019-02-25", "2017-06-01"]), _u())
+    assert r["last_10k_before_2019"] == date(2018, 4, 1)
+    assert r["annual_report_forms"] == [
+        {"filing_date": date(2017, 3, 1), "form": "20-F"},
+        {"filing_date": date(2018, 2, 20), "form": "10-K"},
+        {"filing_date": date(2018, 4, 1), "form": "10-K/A"},
+        {"filing_date": date(2019, 2, 25), "form": "10-K"}]
+
+
+@pytest.mark.parametrize("ex,major", [("TXSE", False), ("CBOE", False), ("Cboe BZX", True),
+                                      ("NYSE American", True), ("OTC", False)])
+def test_major_exchange_set_is_fixed(ex, major) -> None:
+    assert em.extract_master_row(_sub(["10-K"], ["2022-01-01"], exchanges=[ex]),
+                                 _u())["is_major_us_exchange_current"] is major
+
+
+@pytest.mark.parametrize("title,expected", [
+    ("Common Stock", True), ("Class A Common Stock", True), ("Ordinary Shares", True),
+    ("Common Shares of Beneficial Interest", True), ("Series A Common Stock", True),
+    ("Common Units representing limited partner interests", True), ("Restricted Stock", True),
+    ("Series A Preferred Stock", False),  # FLG
+    ("8.50% Series A Cumulative Redeemable Preferred Stock", False),
+    ("Series A Preference Shares", False), ("Depositary Shares", False),
+    ("American Depositary Shares", False), ("ADSs", False), ("Pfd Stock", False),
+    ("Convertible Senior Notes", False), ("Debentures", False), ("Warrants", False),
+    ("Common Stock Warrants", False), ("Rights", False), ("Stock Options", False),
+    ("Phantom Stock", False), ("Class A Capital Units", False),
+    ("Limited Liability Company Membership Units", False), (None, False), ("", False),
+])
+def test_is_common_equity_title(title, expected) -> None:
+    from insider_intel.market.security_class import is_common_equity_title
+
+    assert is_common_equity_title(title) is expected
+
+
+def test_post_delisting_activity_flags_reused_ticker_rpt_like() -> None:
+    ted = date(2024, 1, 2)  # RPT Realty absorbed; the symbol later belongs to another issuer
+    assert vp.post_delisting_activity(ted, True, [date(2023, 6, 30)], [date(2025, 12, 31)])
+    assert vp.post_delisting_activity(ted, True, [date(2024, 3, 1)], [])
+    assert not vp.post_delisting_activity(ted, True, [date(2024, 1, 31)], [date(2024, 2, 1)])
+    assert not vp.post_delisting_activity(ted, False, [date(2026, 1, 1)], [])  # not terminal
+    assert not vp.post_delisting_activity(None, True, [date(2026, 1, 1)], [])
+    # the guard wins over an apparently perfect price match
+    perfect = vp.IssuerCheck(10, 10, 1.0, 0.01)
+    assert vp.classify(True, perfect, True, post_delisting=True) == "ticker_reuse_suspected"
+
+
+def test_reuse_guard_end_to_end(tmp_path) -> None:
+    days = _days(5)
+    df = _yahoo("RPT", 5).with_columns(pl.lit(10.0).alias("low"), pl.lit(12.0).alias("high"),
+                                       pl.lit(11.0).alias("close"))
+    dl = FakeDownloader({"RPT": df}, {"RPT": [(date(2025, 12, 31), 1 / 6)]})
+    pr.fetch_issuer("0000842183", ["RPT"], dl, root=tmp_path, sleep=lambda s: None)
+    txs = [(d, 11.0 / 6, "A", i, "Common Shares of Beneficial Interest")
+           for i, d in enumerate(days)]
+    mrow = {"is_terminal_delisted": True, "terminal_event_date": date(2024, 1, 2)}
+    s, _ = vp.validate_issuer("0000842183", mrow, txs, tmp_path)
+    assert s["post_delisting_activity_flag"] is True
+    assert s["validation_status"] == "ticker_reuse_suspected"
+
+
+def test_low_coverage_sends_crc_like_issuer_to_missing_dates() -> None:
+    # CRC: series restarts after the 2020 restructuring; 1 of 14 purchases matched, exact match
+    crc = vp.IssuerCheck(14, 1, 1.0, 0.0, n_tx_common=14)
+    assert crc.coverage == pytest.approx(1 / 14)
+    assert vp.classify(True, crc, False) == "missing_dates_partial"
+    half = vp.IssuerCheck(14, 7, 1.0, 0.0, n_tx_common=14)
+    assert vp.classify(True, half, False) == "verified_match"  # 0.50 is enough
+
+
+def test_non_common_rows_flagged_not_counted_and_off_market_flag() -> None:
+    days = _days(4)
+    nominal = vp.reconstruct_nominal(_prices(days, [11.0] * 4, [10.78] * 4, [11.22] * 4), [])
+    txs = [(days[0], 11.6, "A", 1, "Common Stock"),
+           (days[1], 26.31, "A", 2, "Series A Preferred Stock"),  # FLG preferred row
+           (days[2], 11.0, "A", 3, "Common Stock"),
+           (days[3], 16.0, "A", 4, "Common Stock")]  # IPO-like price, 45 % above the day
+    check, rows = vp.check_transactions(nominal, txs)
+    assert check.n_tx_total == 4 and check.n_tx_common == 3 and check.n_tx_checked == 3
+    assert [r["is_common_equity_title"] for r in rows] == [True, False, True, True]
+    assert [r["off_market_price_flag"] for r in rows] == [False, True, False, True]
+    assert check.median_rel_error == pytest.approx(0.6 / 11)  # preferred row ignored

@@ -68,10 +68,19 @@ DEFAULT_OUT = MARKET_DIR / "issuer_security_master.parquet"
 DEFAULT_WORKERS = 4
 MAX_WORKERS = 8
 
-MAJOR_US_EXCHANGES = frozenset({"NYSE", "NASDAQ", "NYSE AMERICAN", "CBOE BZX", "ARCA"})
+# Fixed by the T3b audit (docs/t3b_prices_smoke.md): exact EDGAR spellings, compared
+# case-insensitively. Deliberately excluded: "TXSE" (Texas Stock Exchange, not operating in
+# 2019-2022), "OTC", and the bare "CBOE" label (not literally "Cboe BZX").
+MAJOR_US_EXCHANGE_NAMES = ("NYSE", "Nasdaq", "NYSE American", "Cboe BZX", "ARCA")
+MAJOR_US_EXCHANGES = frozenset(x.upper() for x in MAJOR_US_EXCHANGE_NAMES)
 FPI_FORMS = frozenset({"20-F", "20-F/A", "6-K"})
 FUND_BDC_FORMS = frozenset({"N-54A", "N-54C", "N-2", "N-2/A", "N-CSR", "N-CSRS", "N-PORT",
                             "497"})
+# N-54A opens / confirms the BDC election; N-54C WITHDRAWS it. N-54C stays as historical
+# evidence of fund/BDC status but never extends the active fund/BDC date range.
+FUND_BDC_ACTIVE_FORMS = FUND_BDC_FORMS - {"N-54C"}
+ANNUAL_REPORT_FORMS = frozenset({"10-K", "10-K/A", "20-F", "20-F/A"})
+PILOT_START = date(2019, 1, 1)
 FUND_SIC = "6726"
 SPAC_SIC = "6770"
 FORM_25 = frozenset({"25", "25/A", "25-NSE", "25-NSE/A"})
@@ -273,7 +282,11 @@ def extract_master_row(sub: dict[str, Any], u: IssuerUniverse) -> dict[str, Any]
     k10 = dates_of(lambda f: f in FORMS_10K)
     q10 = dates_of(lambda f: f in FORMS_10Q)
     fpi_d = dates_of(lambda f: f in FPI_FORMS)
-    fund_d = dates_of(lambda f: f in FUND_BDC_FORMS)
+    fund_d = dates_of(lambda f: f in FUND_BDC_ACTIVE_FORMS)
+    n54a = dates_of(lambda f: f == "N-54A")
+    n54c = dates_of(lambda f: f == "N-54C")
+    k10_before = [d for d in dates_of(lambda f: f in {"10-K", "10-K/A"}) if d < PILOT_START]
+    annual = sorted((d, f) for f, d in pairs if d is not None and f in ANNUAL_REPORT_FORMS)
     all_d = [d for _, d in pairs if d is not None]
     last_periodic = max([*k10[-1:], *q10[-1:]], default=None)
     exit_d = sorted([*f25, *f15])
@@ -322,6 +335,11 @@ def extract_master_row(sub: dict[str, Any], u: IssuerUniverse) -> dict[str, Any]
         "fund_bdc_evidence": fund_evidence,
         "first_fund_bdc_form_date": fund_d[0] if fund_d else None,
         "last_fund_bdc_form_date": fund_d[-1] if fund_d else None,
+        "last_n54a_date": n54a[-1] if n54a else None,
+        "last_n54c_date": n54c[-1] if n54c else None,
+        "bdc_election_withdrawn": bool(n54c) and (not n54a or n54c[-1] >= n54a[-1]),
+        "last_10k_before_2019": k10_before[-1] if k10_before else None,
+        "annual_report_forms": [{"filing_date": d, "form": f} for d, f in annual],
         "recent_oldest_filing_date": min(all_d) if all_d else None,
         "recent_filings_count": len(pairs),
         "has_paginated_older_filings": len((sub.get("filings") or {}).get("files") or []) > 0,
@@ -359,7 +377,9 @@ MASTER_SCHEMA: dict[str, pl.DataType] = {
     "former_names_count": pl.Int32, "is_major_us_exchange_current": B, "is_spac_sic": B,
     "is_fpi": B, "first_fpi_form_date": D, "last_fpi_form_date": D,
     "is_fund_or_bdc_edgar": B, "fund_bdc_evidence": LS, "first_fund_bdc_form_date": D,
-    "last_fund_bdc_form_date": D,
+    "last_fund_bdc_form_date": D, "last_n54a_date": D, "last_n54c_date": D,
+    "bdc_election_withdrawn": B, "last_10k_before_2019": D,
+    "annual_report_forms": pl.List(pl.Struct({"filing_date": pl.Date, "form": pl.Utf8})),
     "recent_oldest_filing_date": D, "recent_filings_count": pl.Int32,
     "has_paginated_older_filings": B, "has_form_25": B, "first_form_25_date": D,
     "last_form_25_date": D, "has_form_15": B, "first_form_15_date": D, "last_10k_date": D,

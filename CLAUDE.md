@@ -21,12 +21,15 @@ Este archivo define las reglas de gobierno, restricciones regulatorias y estánd
 
 *Fase 2 (T2) cerrada (2026-12-01):* lakehouse in-sample 2019 + 2022 (`docs/pilot_01_descriptive.md`), inspección de precio idéntico (`docs/pilot_identical_price_inspection.md`) y **Pre-Registro Econométrico** (`docs/03_preregistered_protocol.md`). Los trimestres `>= 2023q1` (holdout) sólo pueden ingerirse con `--allow-holdout-structure-only` y únicamente para validar estructura.
 
-**Línea base CONGELADA:** reglas de footnotes `v3` (`src/insider_intel/parsers/footnote_flags.py`), embudo de `src/insider_intel/lakehouse/audit_pilot.py` y `docs/03_preregistered_protocol.md`. No se modifican; un cambio sólo entra como enmienda versionada del protocolo (`docs/03a_…`), fechada y previa al resultado que afecta. Hashes SHA-256 al congelar (el directorio aún no es repo Git: inicializarlo y etiquetar esta línea base antes de descargar precios):
+**Línea base CONGELADA:** reglas de footnotes `v3` (`src/insider_intel/parsers/footnote_flags.py`), embudo de `src/insider_intel/lakehouse/audit_pilot.py` y `docs/03_preregistered_protocol.md`. No se modifican; un cambio sólo entra como enmienda versionada del protocolo, fechada y previa al resultado que afecta. Hashes SHA-256 al congelar (tag Git `t2-prereg-baseline`):
   * `src/insider_intel/parsers/footnote_flags.py` — `61b800a50ca33d4f1e6da1402dfe3b9794967f05a8d5b76a8f36dec8bbb3af7a`
   * `src/insider_intel/parsers/form4.py` — `576571e35fc0567183a20fdb2dfd5a9eb6e36cb91abad64c3ed5911e0008b178`
   * `src/insider_intel/lakehouse/audit_pilot.py` — `976aa0ef95d405b8b974650f58032cfdce23648fbfb300c1673bf2c1081cc7a4`
-  * `docs/03_preregistered_protocol.md` — `826ece4eecef5d7ce593ff691b1d275751cdaa1fff89cd09c261266b0be9c482`
+  * `docs/03_preregistered_protocol.md` (original, `t2-prereg-baseline`) — `826ece4eecef5d7ce593ff691b1d275751cdaa1fff89cd09c261266b0be9c482`
   * `data/golden/golden_manifest.json` — `f8775acfb098e2ef30d2989b2b5b97204f06faf7b77c0fc5058643634a763565`
+
+**Enmienda 03a (2026-12-01, pre-T4, sin observar retornos):** registrada al final de `docs/03_preregistered_protocol.md` (§ "Enmienda 03a"). Agrega a la elegibilidad el filtro de acción común (`is_common_equity_title`), la exclusión de compras fuera de mercado (`off_market_price_flag`, ±15 % del rango nominal) y reemplaza la clasificación de §6.1 por `validate_prices.py` (guard de *ticker reuse* post-deslistado, cobertura mínima 0,50 y validación a nivel evento). Hash del protocolo con 03a:
+  * `docs/03_preregistered_protocol.md` (+ 03a) — `8da8dce6d3d0b54051af5487212937d9c07fc579ddb52b9d457df54f44f152eb`
 
 ### PROHIBIDO en la fase actual (no crear ni configurar hasta orden explícita):
 - NO crear bases de datos PostgreSQL, ORM, migraciones ni contenedores Docker.
