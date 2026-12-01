@@ -3,6 +3,7 @@ anti ticker-reuse validator. Fully offline (fake downloader + socket guard)."""
 
 from __future__ import annotations
 
+import argparse
 import json
 from datetime import date, timedelta
 
@@ -299,6 +300,105 @@ def test_fetch_empty_error_retry_and_rate_limit(tmp_path) -> None:
     sleeps: list[float] = []
     st = pr.fetch_issuer("3", ["X"], Flaky({}), root=tmp_path, delay=0.4, sleep=sleeps.append)
     assert st["status"] == "ok" and sleeps == [0.4, 30.0, 0.4, 90.0, 0.4, 0.4]
+
+
+class StartRecorder(FakeDownloader):
+    def history(self, symbol, start, end):
+        self.calls.append(("history", symbol, start, end))
+        v = self.data.get(symbol, pr.EmptySeries("unknown"))
+        if isinstance(v, Exception):
+            raise v
+        return v
+
+
+def _seed(root, cik, status, df=None):
+    pr.status_path(cik, root).parent.mkdir(parents=True, exist_ok=True)
+    pr.status_path(cik, root).write_text(json.dumps(status), encoding="utf-8")
+    if df is not None:
+        df.write_parquet(pr.price_path(cik, root))
+
+
+def test_extend_cached_refreshes_hits_and_skips_empty(tmp_path) -> None:
+    old = _yahoo("OLD", n=2)
+    ok_2018 = {"issuer_cik": "A", "ticker_used": "AAA", "status": "ok", "rows": 2,
+               "requested_start": "2018-06-01", "window": ["2018-06-01", pr.END],
+               "fetched_at": "2026-12-01T14:52:52-03:00"}
+    ok_2015 = {**ok_2018, "issuer_cik": "B", "ticker_used": "BBB",
+               "requested_start": "2015-06-01", "window": ["2015-06-01", pr.END]}
+    legacy = {k: v for k, v in ok_2018.items() if k != "requested_start"} | {
+        "issuer_cik": "D", "ticker_used": "DDD"}  # T3 status file: only window[0]
+    empty = {"issuer_cik": "C", "ticker_used": None, "status": "empty", "rows": 0,
+             "window": ["2018-06-01", pr.END]}
+    _seed(tmp_path, "A", ok_2018, old)
+    _seed(tmp_path, "B", ok_2015, old)
+    _seed(tmp_path, "C", empty)
+    _seed(tmp_path, "D", legacy, old)
+    dl = StartRecorder({"AAA": _yahoo("AAA", n=5), "DDD": _yahoo("DDD", n=4),
+                        "CCC": _yahoo("CCC")})
+    stats = pr.FetchStats()
+    kw = {"root": tmp_path, "sleep": lambda s: None, "start": "2015-06-01",
+          "extend_cached": True, "stats": stats}
+    with no_network_guard() as g:
+        a = pr.fetch_issuer("A", ["NEWSYM", "AAA"], dl, **kw)
+        b = pr.fetch_issuer("B", ["BBB"], dl, **kw)
+        c = pr.fetch_issuer("C", ["CCC"], dl, **kw)
+        d = pr.fetch_issuer("D", ["DDD"], dl, **kw)
+    assert g["attempts"] == 0
+    # A: refreshed over the whole new window with its known ticker only
+    assert dl.calls[:2] == [("history", "AAA", "2015-06-01", pr.END), ("splits", "AAA")]
+    assert a["status"] == "ok" and a["requested_start"] == "2015-06-01"
+    assert a["extended_from"] == "2018-06-01" and a["window"] == ["2015-06-01", pr.END]
+    assert pl.read_parquet(pr.price_path("A", tmp_path)).height == 5
+    arch = sorted(p.name for p in (tmp_path / pr.SUPERSEDED_DIR).iterdir())
+    assert arch == ["A.20261201T145252.json", "A.20261201T145252.parquet",
+                    "D.20261201T145252.json", "D.20261201T145252.parquet"]
+    # B already requested from 2015-06-01: cache hit; C empty: never re-queried
+    assert b == ok_2015 and c == empty
+    assert not any(call[1] in ("BBB", "CCC") for call in dl.calls)
+    # D: legacy status without requested_start is read from window[0] -> refreshed
+    assert d["requested_start"] == "2015-06-01" and d["rows"] == 4
+    assert stats.extended == 2 and stats.cache_hits == 2
+    # idempotent: a second pass makes 0 calls
+    n = len(dl.calls)
+    for cik, lk in (("A", ["AAA"]), ("B", ["BBB"]), ("C", ["CCC"]), ("D", ["DDD"])):
+        pr.fetch_issuer(cik, lk, dl, **kw)
+    assert len(dl.calls) == n
+    # without --extend-cached an earlier --start does not touch cached issuers
+    _seed(tmp_path, "E", {**ok_2018, "issuer_cik": "E", "ticker_used": "EEE"}, old)
+    pr.fetch_issuer("E", ["EEE"], dl, root=tmp_path, sleep=lambda s: None, start="2015-06-01")
+    assert len(dl.calls) == n
+    # --retry-empty is the only way to re-query an empty issuer
+    c2 = pr.fetch_issuer("C", ["CCC"], dl, **kw | {"retry_empty": True})
+    assert c2["status"] == "ok" and dl.calls[-2][:2] == ("history", "CCC")
+
+
+def test_extend_cached_failure_keeps_previous_series(tmp_path) -> None:
+    old = _yahoo("OLD", n=2)
+    prev = {"issuer_cik": "A", "ticker_used": "AAA", "status": "ok", "rows": 2,
+            "requested_start": "2018-06-01", "window": ["2018-06-01", pr.END],
+            "fetched_at": "2026-12-01T14:52:52-03:00"}
+    _seed(tmp_path, "A", prev, old)
+    dl = StartRecorder({"AAA": pr.EmptySeries("gone")})
+    kw = {"root": tmp_path, "sleep": lambda s: None, "start": "2015-06-01",
+          "extend_cached": True}
+    st = pr.fetch_issuer("A", ["AAA"], dl, **kw)
+    assert st["status"] == "ok" and st["requested_start"] == "2018-06-01"
+    assert st["extend_failed_start"] == "2015-06-01" and "gone" in st["extend_error_msg"]
+    assert pl.read_parquet(pr.price_path("A", tmp_path)).equals(old)  # untouched
+    assert not (tmp_path / pr.SUPERSEDED_DIR).exists()
+    n = len(dl.calls)
+    pr.fetch_issuer("A", ["AAA"], dl, **kw)
+    assert len(dl.calls) == n  # the failed attempt is remembered
+    assert pr.needs_fetch(st, "2014-01-01", extend_cached=True, retry_errors=False,
+                          retry_empty=False) == "extend"  # an even earlier start retries
+
+
+def test_start_flag_validation() -> None:
+    assert pr.parse_start("2015-06-01") == "2015-06-01"
+    with pytest.raises(argparse.ArgumentTypeError):
+        pr.parse_start("2024-01-01")
+    with pytest.raises(ValueError):
+        pr.parse_start("2015-13-01")
 
 
 def test_select_issuers_scopes_md5_and_controls() -> None:
