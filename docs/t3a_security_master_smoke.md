@@ -164,3 +164,44 @@ Cubre 3.458 emisores L5 + 2 controles. Los 152 del smoke ya están en caché, as
 ```
 
 El resultado sobrescribe `data/processed/market/issuer_security_master.parquet` con el universo completo. Los errores por emisor quedan en `issuer_security_master_quality.parquet` y los totales en `issuer_security_master_run.json`.
+
+---
+
+## 5. Backfill completo (2026-12-01, universo L5 completo)
+
+Se corrió el mismo comando de §4. Resultado: **3.458 emisores, 3.458 `ok`, 0 eventos de calidad, 0 errores de transporte**. Hubo 3.306 requests a la red y 152 cache hits (los del smoke), en 552,5 s (≈ 6,0 req/s). El universo L5 ya incluye a los 2 controles BDC.
+
+| Métrica | Universo L5 (3.458) | Emisores con cluster L5 ≥ 3 (838) |
+|---|---|---|
+| Nasdaq / NYSE / sin exchange / sólo OTC | 1.237 / 866 / 1.141 / 177 | 324 / 190 / 281 / 34 |
+| `is_major_us_exchange_current` | 2.133 (61,7 %) | 522 (62,3 %) |
+| `is_fpi` / `is_spac_sic` / `is_fund_or_bdc_edgar` | 56 / 14 / 19 | 16 / 2 / 7 |
+| `has_form_25` / `has_form_15` | 1.709 (49,4 %) / 1.241 (35,9 %) | 451 (53,8 %) / 297 (35,4 %) |
+| **Sin exchange vigente + Form 25 o 15** | **1.081 (31,3 %)** | **275 (32,8 %)** |
+| `ticker_mismatch_flag = True` | 1.389 / 3.425 (40,6 %); 273 siguen cotizando con otro ticker | 343 / 830 (41,3 %); 67 cotizando |
+| Mercado mayor vigente y no FPI/SPAC/fondo | 2.097 (60,6 %) | 512 (61,1 %) |
+
+**Año del primer Form 25/15 de los emisores sin exchange vigente:**
+
+| Período | Emisores |
+|---|---|
+| ≤ 2018 | 190 |
+| 2019 | 65 |
+| 2020 | 98 |
+| 2021 | 114 |
+| 2022 | 116 |
+| 2023 | 151 |
+| 2024 | 134 |
+| 2025 | 123 |
+| 2026 | 90 |
+
+Unos 190 emisores con Form 25/15 anterior a 2019 siguen apareciendo con compras P en 2019/2022: presentaron un Form 25 por otra clase de título, se re-listaron o son OTC. La auditoría del §6.2 del protocolo los clasificará.
+
+**Hallazgos para decidir antes de T3b (no se cambió ninguna regla):**
+
+1. **Exchanges no previstos:** EDGAR reporta `TXSE` (Texas Stock Exchange, 6 emisores) y `CBOE` (1). Ninguno entra en el conjunto {NYSE, Nasdaq, NYSE American, Cboe BZX, ARCA}, porque `CBOE` no coincide literalmente con "Cboe BZX". Hay que decidir si cuentan como mercado mayor.
+2. **`is_fpi` por presencia de formularios no es point-in-time:**
+   - **Falsos positivos:** Adams Resources & Energy (un 6-K aislado en 2009 y 112 10-K/10-Q) y Teva (FPI hasta 2017; desde 2018 presenta 10-K, así que en 2019/2022 era emisor doméstico).
+   - **Regla propuesta para el universo ex-ante:** usar el tipo del último reporte anual anterior a τ (10-K vs. 20-F/40-F). Además, `40-F` (canadienses MJDS) no está en el conjunto actual.
+3. **Fondos/BDC:** 11 de los 19 detectados cotizan hoy en un mercado mayor, y 15 no tenían el flag `811-`/`814-` en sus Form 4. El filtro de mercado y el L2 actual no alcanzan; la evidencia N-54A/N-2 sí.
+4. **Cobertura de `filings.recent`:** 1.577 emisores tienen páginas antiguas sin descargar y en 589 la ventana `recent` empieza después de 2019-01-01. Las reglas point-in-time de T3b van a necesitar esas páginas (`filings.files`).
