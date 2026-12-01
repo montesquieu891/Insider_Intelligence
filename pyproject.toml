@@ -18,6 +18,9 @@ dependencies = [
     "tzdata>=2024.1",
     # T3b (Option A, USD 0): free daily prices, cached immutably in data/raw/prices/.
     "yfinance>=1.8",
+    # T4b: HAC (Newey-West) factor regressions, Wilcoxon, optimal matching.
+    "statsmodels>=0.14",
+    "scipy>=1.13",
 ]
 
 [project.optional-dependencies]

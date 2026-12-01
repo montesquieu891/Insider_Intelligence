@@ -336,3 +336,80 @@ En el motor de eventos de T4, las filas con `off_market_price_flag = True` se ex
 
 - Incluye errores de carga del Form 4: Castellum (`CTM`) reporta un precio de 10.499 contra ~0,7 de mercado.
 - Una fila sin día de mercado emparejado (flag nulo) no se excluye por esta regla.
+
+---
+
+## Enmienda 03c (Pre-T4b, antes de calcular cualquier retorno)
+
+**Fecha:** 2026-12-01. Registrada **antes** de ejecutar `python -m insider_intel.quant.evaluate` por primera vez: ningún retorno futuro, BHAR ni alfa se había calculado al escribirla.
+
+**Origen:** orden explícita del investigador para la Tarea T4b (MVP de investigación sobre los eventos congelados de T4a, `2019` + `2022`). La especificación de T4b difiere en algunos puntos de §2.2, §3, §5 y §6.2. Esta enmienda deja constancia de cada diferencia **antes** del resultado, como exige la regla de enmienda.
+
+**Estatus inferencial (sin cambio respecto de §5.1):** la muestra `2019 + 2022` sigue siendo una **muestra piloto de validación del pipeline**. Los p-valores de T4b se reportan como **diagnóstico piloto, no confirmatorio**; la inferencia CTPR final sigue exigiendo una serie in-sample contigua multi-año.
+
+### 03c.1 Precios y tramos
+
+- **Retorno total:** `adj_factor(t) = Adj Close(t) / Close(t)`, `adj_open(t) = Open(t) · adj_factor(t)`. Los tramos usan precios ajustados por splits **y dividendos**; esto reemplaza "sin ajuste por dividendos" de §2.2.
+- **Ancla de los tramos (a) y (b):** cierre de la sesión de mercado inmediatamente anterior a `entry_date`, en lugar de $P^{acc}$.
+  - Coincide con $P^{acc}$ salvo en aceptaciones intradía (09:00–16:00 ET), donde (a) absorbe la sesión de la aceptación.
+  - Hace exacta la identidad $(1+R_a)(1+R_b)(1+R_c) = \text{adj\_close}(\text{salida}) / \text{adj\_close}(d_0)$.
+- **Horizontes:** se agregan $H = 1$ y $H = 5$ sesiones como **descriptivos**. Los horizontes de inferencia siguen siendo $H \in \{20, 60\}$.
+- **BHAR de mercado por evento:** `bhar_mkt_H = ret_exec_H − Π(1 + mkt_rf + rf) − 1` sobre las mismas sesiones `entry_date … salida`.
+  - El día 1 del mercado es cierre a cierre; el de la acción, apertura a cierre (limitación documentada).
+  - Resumen: media, mediana, win rate, IC 95 % por bootstrap **por emisor** (2.000 réplicas, semilla fija) y $t$ con errores agrupados emisor × año-mes de `entry_date`.
+
+### 03c.2 Muralla del holdout (aplicación literal de §7)
+
+- Ningún precio ni factor con fecha $\ge$ 2023-01-01 se lee.
+- Un evento cuya salida a horizonte $H$ cae en 2023 queda **censurado** para ese $H$ y se reporta por separado.
+- El CTPR diario termina el 2022-12-30.
+- Una serie que termina antes de la salida (sin llegar a la muralla) se marca `truncated_before_H` (posible deslistado intra-ventana) y se lista.
+
+### 03c.3 CTPR diario
+
+- Se mantiene la frecuencia diaria de §5.1. Errores Newey-West con `maxlags = 5`; la regla $\lfloor 4(T/100)^{2/9} \rfloor$ se reporta al lado.
+- **Ponderación VW → ADDV-weighted** (ADDV 60 d a la entrada, tope 10 % por posición con redistribución iterativa; con menos de 10 posiciones el tope es infactible y se usan pesos iguales). Motivo: todavía no se ingirió *shares outstanding*.
+- Familia primaria de Holm: $\alpha$ del modelo de 7 factores en {EW, ADDV} × {20, 60}.
+- Portafolio: rebalanceo diario a los pesos objetivo entre posiciones activas. Retorno del día 1 = apertura → cierre; días siguientes = cierre → cierre. Una posición sale al cierre del día $H$ o en la última barra disponible.
+- **Costos (adelanta lo que §5.3 dejaba fuera del protocolo):** *round-trip* de 0, 20, 50 y 100 bps, la mitad al entrar y la mitad al salir de cada posición. No se cobran costos de rebalanceo diario.
+  - Se reportan Sharpe anualizado y retorno neto.
+  - Todo Sharpe va con el **Deflated Sharpe Ratio**, con $N$ = número de portafolios brutos evaluados según `docs/trials_log.md`.
+
+### 03c.4 Información incremental (H2) y H3
+
+- **$M_2$ limpio:** controles `individual_control` invertibles. Se excluye todo control cuyo emisor tenga una ventana de 7 días de `transaction_date` con $\ge 2$ unidades económicas (filas elegibles, estado final post-4/A, cualquier monto) que toque $\pm 30$ sesiones alrededor de `entry_date`.
+- **Emparejamiento:**
+  - Variables: $\log$ `total_usd` y $\log$ ADDV 60 d. Sin capitalización (no ingerida).
+  - Método: asignación óptima sin reemplazo dentro del mismo trimestre calendario de `entry_date`, con distancia euclídea estandarizada (DE de la muestra combinada) y caliper de 0,25 DE por variable.
+  - 1:1 primario; 1:3 como robustez.
+- **Regresión:** `bhar_mkt_H ~ is_cluster + log(total_usd) + log(addv_60d) + prior_ret_20d + prior_ret_60d + vol_60d + year_2022`, con errores agrupados emisor × año-mes.
+  - Variables previas calculadas estrictamente antes de `entry_date`.
+  - Reemplaza el efecto fijo de mes de §5.2 por la dummy de año, en la especificación principal. La versión con efectos fijos de mes se reporta como robustez.
+- **Diferencial emparejado:** media, mediana, $t$, Wilcoxon y permutación por cambio de signo (10.000, semilla fija).
+- **H3 (= S4):** sobre $M_1$ restringido a {≥ 1 C-level} ∪ {sólo directores}, `bhar_mkt_H ~ has_c_level + controles`.
+
+### 03c.5 Familia secundaria (Benjamini-Hochberg)
+
+La familia sigue siendo la de §5.3 (10 tests):
+- H2 en $H \in \{20, 60\}$;
+- H3 en $H \in \{20, 60\}$;
+- S1–S3: $\alpha$ CTPR EW de 7 factores, en $H \in \{20, 60\}$.
+
+Fuera de la familia, sólo con p-valor crudo (y $q$ de una familia extendida, informativo):
+- precio ≥ US$ 5 (§3: chequeo de robustez, nunca hipótesis);
+- estabilidad 2019 vs. 2022 (no pre-registrada en §1.4).
+
+### 03c.6 Cotas de supervivencia (refina §6.2)
+
+Sobre los 212 eventos primarios sin precio ejecutable:
+1. Se filtra por precio promedio declarado en el Form 4 ≥ US$ 2.
+2. Se escala por la tasa empírica de aprobación de ADDV de los admisibles con precio ≥ US$ 2.
+3. Se separan los eventos por distancia entre `entry_date` y `terminal_event_date`: ≤ 180 días sin M&A, ≤ 180 días M&A, > 180 días.
+
+Escenarios sobre el BHAR medio a $H \in \{20, 60\}$:
+- **0:** sólo observados.
+- **1:** cercanos sin M&A −30 %, M&A 0 %, tardíos −5 % (variante 1b: tardíos 0 %).
+- **2:** todo no-M&A −30 %, M&A 0 %.
+- **3:** cercanos sin M&A −100 %, tardíos no-M&A −30 %, M&A 0 %.
+
+El retorno imputado se usa directamente como BHAR del evento.
