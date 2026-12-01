@@ -1,0 +1,360 @@
+<SEC-DOCUMENT>0001144204-19-031054.txt : 20190614
+<SEC-HEADER>0001144204-19-031054.hdr.sgml : 20190614
+<ACCEPTANCE-DATETIME>20190614181059
+ACCESSION NUMBER:		0001144204-19-031054
+CONFORMED SUBMISSION TYPE:	4
+PUBLIC DOCUMENT COUNT:		1
+CONFORMED PERIOD OF REPORT:	20190612
+FILED AS OF DATE:		20190614
+DATE AS OF CHANGE:		20190614
+
+REPORTING-OWNER:	
+
+	OWNER DATA:	
+		COMPANY CONFORMED NAME:			Dexxon Holdings Ltd.
+		CENTRAL INDEX KEY:			0001636684
+		STATE OF INCORPORATION:			L3
+		FISCAL YEAR END:			1231
+
+	FILING VALUES:
+		FORM TYPE:		4
+		SEC ACT:		1934 Act
+		SEC FILE NUMBER:	001-38667
+		FILM NUMBER:		19900034
+
+	BUSINESS ADDRESS:	
+		STREET 1:		1 DEXCEL STREET
+		CITY:			OR AKIVA
+		STATE:			L3
+		ZIP:			30600000
+		BUSINESS PHONE:		972-4-636404
+
+	MAIL ADDRESS:	
+		STREET 1:		1 DEXCEL STREET
+		CITY:			OR AKIVA
+		STATE:			L3
+		ZIP:			30600000
+
+REPORTING-OWNER:	
+
+	OWNER DATA:	
+		COMPANY CONFORMED NAME:			Dexcel Pharma Technologies Ltd.
+		CENTRAL INDEX KEY:			0001720007
+		STATE OF INCORPORATION:			L3
+		FISCAL YEAR END:			1231
+
+	FILING VALUES:
+		FORM TYPE:		4
+		SEC ACT:		1934 Act
+		SEC FILE NUMBER:	001-38667
+		FILM NUMBER:		19900035
+
+	BUSINESS ADDRESS:	
+		STREET 1:		1 DEXCEL STREET
+		CITY:			OR AKIVA
+		STATE:			L3
+		ZIP:			3060000
+		BUSINESS PHONE:		97246364040
+
+	MAIL ADDRESS:	
+		STREET 1:		1 DEXCEL STREET
+		CITY:			OR AKIVA
+		STATE:			L3
+		ZIP:			3060000
+
+REPORTING-OWNER:	
+
+	OWNER DATA:	
+		COMPANY CONFORMED NAME:			Oren Dan
+		CENTRAL INDEX KEY:			0001636701
+
+	FILING VALUES:
+		FORM TYPE:		4
+		SEC ACT:		1934 Act
+		SEC FILE NUMBER:	001-38667
+		FILM NUMBER:		19900036
+
+	MAIL ADDRESS:	
+		STREET 1:		1 DEXCEL STREET
+		CITY:			OR AKIVA
+		STATE:			L3
+		ZIP:			30600000
+
+ISSUER:		
+
+	COMPANY DATA:	
+		COMPANY CONFORMED NAME:			Urovant Sciences Ltd.
+		CENTRAL INDEX KEY:			0001740547
+		STANDARD INDUSTRIAL CLASSIFICATION:	PHARMACEUTICAL PREPARATIONS [2834]
+		IRS NUMBER:				000000000
+		STATE OF INCORPORATION:			D0
+		FISCAL YEAR END:			0331
+
+	BUSINESS ADDRESS:	
+		STREET 1:		5151 CALIFORNIA AVENUE
+		STREET 2:		SUITE 250
+		CITY:			IRVINE
+		STATE:			CA
+		ZIP:			92617
+		BUSINESS PHONE:		949-226-6029
+
+	MAIL ADDRESS:	
+		STREET 1:		5151 CALIFORNIA AVENUE
+		STREET 2:		SUITE 250
+		CITY:			IRVINE
+		STATE:			CA
+		ZIP:			92617
+</SEC-HEADER>
+<DOCUMENT>
+<TYPE>4
+<SEQUENCE>1
+<FILENAME>tv523638_4.xml
+<DESCRIPTION>OWNERSHIP DOCUMENT
+<TEXT>
+<XML>
+<?xml version="1.0"?>
+<ownershipDocument>
+
+    <schemaVersion>X0306</schemaVersion>
+
+    <documentType>4</documentType>
+
+    <periodOfReport>2019-06-12</periodOfReport>
+
+    <notSubjectToSection16>0</notSubjectToSection16>
+
+    <issuer>
+        <issuerCik>0001740547</issuerCik>
+        <issuerName>Urovant Sciences Ltd.</issuerName>
+        <issuerTradingSymbol>UROV</issuerTradingSymbol>
+    </issuer>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0001636684</rptOwnerCik>
+            <rptOwnerName>Dexxon Holdings Ltd.</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>1 DEXCEL STREET</rptOwnerStreet1>
+            <rptOwnerStreet2></rptOwnerStreet2>
+            <rptOwnerCity>OR AKIVA</rptOwnerCity>
+            <rptOwnerState>L3</rptOwnerState>
+            <rptOwnerZipCode>3060000</rptOwnerZipCode>
+            <rptOwnerStateDescription>ISRAEL</rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isDirector>0</isDirector>
+            <isOfficer>0</isOfficer>
+            <isTenPercentOwner>1</isTenPercentOwner>
+            <isOther>0</isOther>
+            <officerTitle></officerTitle>
+            <otherText></otherText>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0001720007</rptOwnerCik>
+            <rptOwnerName>Dexcel Pharma Technologies Ltd.</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>1 DEXCEL STREET</rptOwnerStreet1>
+            <rptOwnerStreet2></rptOwnerStreet2>
+            <rptOwnerCity>OR AKIVA</rptOwnerCity>
+            <rptOwnerState>L3</rptOwnerState>
+            <rptOwnerZipCode>3060000</rptOwnerZipCode>
+            <rptOwnerStateDescription>ISRAEL</rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isDirector>0</isDirector>
+            <isOfficer>0</isOfficer>
+            <isTenPercentOwner>1</isTenPercentOwner>
+            <isOther>0</isOther>
+            <officerTitle></officerTitle>
+            <otherText></otherText>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0001636701</rptOwnerCik>
+            <rptOwnerName>Oren Dan</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>1 DEXCEL STREET</rptOwnerStreet1>
+            <rptOwnerStreet2></rptOwnerStreet2>
+            <rptOwnerCity>OR AKIVA</rptOwnerCity>
+            <rptOwnerState>L3</rptOwnerState>
+            <rptOwnerZipCode>3060000</rptOwnerZipCode>
+            <rptOwnerStateDescription>ISRAEL</rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isDirector>0</isDirector>
+            <isOfficer>0</isOfficer>
+            <isTenPercentOwner>1</isTenPercentOwner>
+            <isOther>0</isOther>
+            <officerTitle></officerTitle>
+            <otherText></otherText>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <nonDerivativeTable>
+        <nonDerivativeTransaction>
+            <securityTitle>
+                <value>Common Shares, $0.000037453 par value per share</value>
+            </securityTitle>
+            <transactionDate>
+                <value>2019-06-12</value>
+            </transactionDate>
+            <deemedExecutionDate></deemedExecutionDate>
+            <transactionCoding>
+                <transactionFormType>4</transactionFormType>
+                <transactionCode>P</transactionCode>
+                <equitySwapInvolved>0</equitySwapInvolved>
+            </transactionCoding>
+            <transactionTimeliness></transactionTimeliness>
+            <transactionAmounts>
+                <transactionShares>
+                    <value>7500</value>
+                    <footnoteId id="F3"/>
+                </transactionShares>
+                <transactionPricePerShare>
+                    <value>8.2992</value>
+                    <footnoteId id="F4"/>
+                </transactionPricePerShare>
+                <transactionAcquiredDisposedCode>
+                    <value>A</value>
+                </transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>22827298</value>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>I</value>
+                </directOrIndirectOwnership>
+                <natureOfOwnership>
+                    <value>See footnotes</value>
+                    <footnoteId id="F1"/>
+                    <footnoteId id="F2"/>
+                </natureOfOwnership>
+            </ownershipNature>
+        </nonDerivativeTransaction>
+        <nonDerivativeTransaction>
+            <securityTitle>
+                <value>Common Shares</value>
+            </securityTitle>
+            <transactionDate>
+                <value>2019-06-13</value>
+            </transactionDate>
+            <deemedExecutionDate></deemedExecutionDate>
+            <transactionCoding>
+                <transactionFormType>4</transactionFormType>
+                <transactionCode>P</transactionCode>
+                <equitySwapInvolved>0</equitySwapInvolved>
+            </transactionCoding>
+            <transactionTimeliness></transactionTimeliness>
+            <transactionAmounts>
+                <transactionShares>
+                    <value>7367</value>
+                    <footnoteId id="F3"/>
+                </transactionShares>
+                <transactionPricePerShare>
+                    <value>7.9466</value>
+                    <footnoteId id="F5"/>
+                </transactionPricePerShare>
+                <transactionAcquiredDisposedCode>
+                    <value>A</value>
+                </transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>22834665</value>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>I</value>
+                </directOrIndirectOwnership>
+                <natureOfOwnership>
+                    <value>See footnotes</value>
+                    <footnoteId id="F1"/>
+                    <footnoteId id="F2"/>
+                </natureOfOwnership>
+            </ownershipNature>
+        </nonDerivativeTransaction>
+        <nonDerivativeTransaction>
+            <securityTitle>
+                <value>Common Shares</value>
+            </securityTitle>
+            <transactionDate>
+                <value>2019-06-14</value>
+            </transactionDate>
+            <deemedExecutionDate></deemedExecutionDate>
+            <transactionCoding>
+                <transactionFormType>4</transactionFormType>
+                <transactionCode>P</transactionCode>
+                <equitySwapInvolved>0</equitySwapInvolved>
+            </transactionCoding>
+            <transactionTimeliness></transactionTimeliness>
+            <transactionAmounts>
+                <transactionShares>
+                    <value>7144</value>
+                    <footnoteId id="F3"/>
+                </transactionShares>
+                <transactionPricePerShare>
+                    <value>7.9107</value>
+                    <footnoteId id="F6"/>
+                </transactionPricePerShare>
+                <transactionAcquiredDisposedCode>
+                    <value>A</value>
+                </transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>22841809</value>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>I</value>
+                </directOrIndirectOwnership>
+                <natureOfOwnership>
+                    <value>See footnotes</value>
+                    <footnoteId id="F1"/>
+                    <footnoteId id="F2"/>
+                </natureOfOwnership>
+            </ownershipNature>
+        </nonDerivativeTransaction>
+    </nonDerivativeTable>
+
+    <footnotes>
+        <footnote id="F1">Dexxon Holdings Ltd. (&quot;Dexxon&quot;), Dexcel Pharma Technologies Ltd. (&quot;DPT&quot;) and Dan Oren (together with Dexxon and DPT the &quot;Reporting Persons&quot;) are filing this Form 4 because they may be deemed to have dispositive power and, therefore, beneficial ownership, over the common shares (the &quot;Common Shares&quot;) of Urovant Sciences Ltd. held by Roivant Sciences Ltd. (&quot;Roivant&quot;). Roivant's bye-laws provide Dexxon and DPT, voting unanimously with three other major shareholders of Roivant, with the right to override certain decisions of Roivant's board of directors, including with respect to dispositions of the Common Shares.</footnote>
+        <footnote id="F2">Voting and dispositive decisions of Dexxon are made by its sole director, Dan Oren. Voting and dispositive decisions of DPT are made by its President and Chief Executive Officer, Dan Oren. Dan Oren is ultimately the sole shareholder of each of Dexxon and DPT. Accordingly, Dan Oren may be deemed to have investment control over the Common Shares owned directly by Roivant. The Reporting Persons do not directly own any Common Shares. The Reporting Persons disclaim beneficial ownership of the Common Shares owned by Roivant, except to the extent of their pecuniary interest therein. The filing of this statement shall not be deemed an admission that the Reporting Persons are the beneficial owners of the securities reported herein for purposes of Section 16 of the Securities Act of 1934, as amended, or otherwise.</footnote>
+        <footnote id="F3">Roivant informed the Reporting Persons that the transaction was a series of open market purchases made by Roivant under a trading plan established by Roivant pursuant to Rule 10b5-1 under the Securities Exchange Act of 1934, as amended, and in accordance with the safe harbor of Rule 10b-18 under the Securities Exchange Act of 1934, as amended. The purchases were made by Roivant and not the Reporting Persons.</footnote>
+        <footnote id="F4">The price reported in Column 4 is the weighted average price. Roivant informed the Reporting Persons that the Common Shares were purchased in multiple transactions at prices ranging from $8.16 to $8.77, inclusive.</footnote>
+        <footnote id="F5">The price reported in Column 4 is the weighted average price. Roivant informed the Reporting Persons that the Common Shares were purchased in multiple transactions at prices ranging from $7.67 to $8.39, inclusive.</footnote>
+        <footnote id="F6">The price reported in Column 4 is the weighted average price. Roivant informed the Reporting Persons that the Common Shares were purchased in multiple transactions at prices ranging from $7.65 to $8.00, inclusive.</footnote>
+    </footnotes>
+
+    <ownerSignature>
+        <signatureName>/s/ Dexxon Holdings Ltd. by Dan Oren, Director</signatureName>
+        <signatureDate>2019-06-14</signatureDate>
+    </ownerSignature>
+
+    <ownerSignature>
+        <signatureName>/s/ Dexcel Pharma Technologies Ltd. by Dan Oren, President &amp; CEO</signatureName>
+        <signatureDate>2019-06-14</signatureDate>
+    </ownerSignature>
+
+    <ownerSignature>
+        <signatureName>/s/ Dan Oren</signatureName>
+        <signatureDate>2019-06-14</signatureDate>
+    </ownerSignature>
+</ownershipDocument>
+</XML>
+</TEXT>
+</DOCUMENT>
+</SEC-DOCUMENT>

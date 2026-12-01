@@ -1,0 +1,383 @@
+<SEC-DOCUMENT>0001140361-24-029623.txt : 20240610
+<SEC-HEADER>0001140361-24-029623.hdr.sgml : 20240610
+<ACCEPTANCE-DATETIME>20240610210036
+ACCESSION NUMBER:		0001140361-24-029623
+CONFORMED SUBMISSION TYPE:	4
+PUBLIC DOCUMENT COUNT:		1
+CONFORMED PERIOD OF REPORT:	20240606
+FILED AS OF DATE:		20240610
+DATE AS OF CHANGE:		20240610
+
+REPORTING-OWNER:	
+
+	OWNER DATA:	
+		COMPANY CONFORMED NAME:			ZUU Co. Ltd.
+		CENTRAL INDEX KEY:			0002010776
+		ORGANIZATION NAME:           	
+		STATE OF INCORPORATION:			M0
+		FISCAL YEAR END:			0331
+
+	FILING VALUES:
+		FORM TYPE:		4
+		SEC ACT:		1934 Act
+		SEC FILE NUMBER:	001-41462
+		FILM NUMBER:		241034466
+
+	BUSINESS ADDRESS:	
+		STREET 1:		3-6-28 AOBADAI, MEGUROKU
+		CITY:			TOKYO
+		STATE:			M0
+		ZIP:			154-0042
+		BUSINESS PHONE:		81 03-4405-6100
+
+	MAIL ADDRESS:	
+		STREET 1:		3-6-28 AOBADAI, MEGUROKU
+		CITY:			TOKYO
+		STATE:			M0
+		ZIP:			154-0042
+
+REPORTING-OWNER:	
+
+	OWNER DATA:	
+		COMPANY CONFORMED NAME:			ZUU Target Fund for SBC Medical Group HD Investment Partnership
+		CENTRAL INDEX KEY:			0002010768
+		ORGANIZATION NAME:           	
+		STATE OF INCORPORATION:			M0
+		FISCAL YEAR END:			1130
+
+	FILING VALUES:
+		FORM TYPE:		4
+		SEC ACT:		1934 Act
+		SEC FILE NUMBER:	001-41462
+		FILM NUMBER:		241034464
+
+	BUSINESS ADDRESS:	
+		STREET 1:		3-6-28 AOBADAI, MEGUROKU
+		CITY:			TOKYO
+		STATE:			M0
+		ZIP:			154-0042
+		BUSINESS PHONE:		81 03-4405-6100
+
+	MAIL ADDRESS:	
+		STREET 1:		3-6-28 AOBADAI, MEGUROKU
+		CITY:			TOKYO
+		STATE:			M0
+		ZIP:			154-0042
+
+REPORTING-OWNER:	
+
+	OWNER DATA:	
+		COMPANY CONFORMED NAME:			Tomita Kazumasa
+		CENTRAL INDEX KEY:			0002010816
+		ORGANIZATION NAME:           	
+
+	FILING VALUES:
+		FORM TYPE:		4
+		SEC ACT:		1934 Act
+		SEC FILE NUMBER:	001-41462
+		FILM NUMBER:		241034463
+
+	MAIL ADDRESS:	
+		STREET 1:		3-6-28 AOBADAI, MEGUROKU
+		CITY:			TOKYO
+		STATE:			M0
+		ZIP:			154-0042
+
+REPORTING-OWNER:	
+
+	OWNER DATA:	
+		COMPANY CONFORMED NAME:			ZUU Funders Co. Ltd.
+		CENTRAL INDEX KEY:			0002010795
+		ORGANIZATION NAME:           	
+		STATE OF INCORPORATION:			M0
+		FISCAL YEAR END:			0331
+
+	FILING VALUES:
+		FORM TYPE:		4
+		SEC ACT:		1934 Act
+		SEC FILE NUMBER:	001-41462
+		FILM NUMBER:		241034465
+
+	BUSINESS ADDRESS:	
+		STREET 1:		3-6-28 AOBADAI, MEGUROKU
+		CITY:			TOKYO
+		STATE:			M0
+		ZIP:			154-0042
+		BUSINESS PHONE:		81 03-4405-6100
+
+	MAIL ADDRESS:	
+		STREET 1:		3-6-28 AOBADAI, MEGUROKU
+		CITY:			TOKYO
+		STATE:			M0
+		ZIP:			154-0042
+
+ISSUER:		
+
+	COMPANY DATA:	
+		COMPANY CONFORMED NAME:			Pono Capital Two, Inc.
+		CENTRAL INDEX KEY:			0001930313
+		STANDARD INDUSTRIAL CLASSIFICATION:	SERVICES-OFFICES & CLINICS OF DOCTORS OF MEDICINE [8011]
+		ORGANIZATION NAME:           	08 Industrial Applications and Services
+		IRS NUMBER:				881263511
+		STATE OF INCORPORATION:			DE
+		FISCAL YEAR END:			1231
+
+	BUSINESS ADDRESS:	
+		STREET 1:		4348 WAIALAE AVE., #632
+		CITY:			HONOLULU
+		STATE:			HI
+		ZIP:			96816
+		BUSINESS PHONE:		8088926611
+
+	MAIL ADDRESS:	
+		STREET 1:		4348 WAIALAE AVE., #632
+		CITY:			HONOLULU
+		STATE:			HI
+		ZIP:			96816
+</SEC-HEADER>
+<DOCUMENT>
+<TYPE>4
+<SEQUENCE>1
+<FILENAME>form4.xml
+<DESCRIPTION>FORM 4
+<TEXT>
+<XML>
+<?xml version="1.0"?>
+<ownershipDocument>
+
+    <schemaVersion>X0508</schemaVersion>
+
+    <documentType>4</documentType>
+
+    <periodOfReport>2024-06-06</periodOfReport>
+
+    <issuer>
+        <issuerCik>0001930313</issuerCik>
+        <issuerName>Pono Capital Two, Inc.</issuerName>
+        <issuerTradingSymbol>PTWO</issuerTradingSymbol>
+    </issuer>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0002010776</rptOwnerCik>
+            <rptOwnerName>ZUU Co. Ltd.</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>3-6-28 AOBADAI, MEGUROKU</rptOwnerStreet1>
+            <rptOwnerStreet2></rptOwnerStreet2>
+            <rptOwnerCity>TOKYO</rptOwnerCity>
+            <rptOwnerState>M0</rptOwnerState>
+            <rptOwnerZipCode>154-0042</rptOwnerZipCode>
+            <rptOwnerStateDescription>JAPAN</rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isTenPercentOwner>true</isTenPercentOwner>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0002010795</rptOwnerCik>
+            <rptOwnerName>ZUU Funders Co. Ltd.</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>3-6-28 AOBADAI, MEGUROKU</rptOwnerStreet1>
+            <rptOwnerStreet2></rptOwnerStreet2>
+            <rptOwnerCity>TOKYO</rptOwnerCity>
+            <rptOwnerState>M0</rptOwnerState>
+            <rptOwnerZipCode>154-0042</rptOwnerZipCode>
+            <rptOwnerStateDescription>JAPAN</rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isTenPercentOwner>true</isTenPercentOwner>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0002010768</rptOwnerCik>
+            <rptOwnerName>ZUU Target Fund for SBC Medical Group HD Investment Partnership</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>3-6-28 AOBADAI, MEGUROKU</rptOwnerStreet1>
+            <rptOwnerStreet2></rptOwnerStreet2>
+            <rptOwnerCity>TOKYO</rptOwnerCity>
+            <rptOwnerState>M0</rptOwnerState>
+            <rptOwnerZipCode>154-0042</rptOwnerZipCode>
+            <rptOwnerStateDescription>JAPAN</rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isTenPercentOwner>true</isTenPercentOwner>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0002010816</rptOwnerCik>
+            <rptOwnerName>Tomita Kazumasa</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>3-6-28 AOBADAI, MEGUROKU</rptOwnerStreet1>
+            <rptOwnerStreet2></rptOwnerStreet2>
+            <rptOwnerCity>TOKYO</rptOwnerCity>
+            <rptOwnerState>M0</rptOwnerState>
+            <rptOwnerZipCode>154-0042</rptOwnerZipCode>
+            <rptOwnerStateDescription>JAPAN</rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isTenPercentOwner>true</isTenPercentOwner>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <aff10b5One>false</aff10b5One>
+
+    <nonDerivativeTable>
+        <nonDerivativeTransaction>
+            <securityTitle>
+                <value>Class A Common Stock</value>
+            </securityTitle>
+            <transactionDate>
+                <value>2024-06-06</value>
+            </transactionDate>
+            <transactionCoding>
+                <transactionFormType>4</transactionFormType>
+                <transactionCode>P</transactionCode>
+                <equitySwapInvolved>0</equitySwapInvolved>
+            </transactionCoding>
+            <transactionAmounts>
+                <transactionShares>
+                    <value>1500</value>
+                </transactionShares>
+                <transactionPricePerShare>
+                    <value>13</value>
+                </transactionPricePerShare>
+                <transactionAcquiredDisposedCode>
+                    <value>A</value>
+                </transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>1460669</value>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>I</value>
+                </directOrIndirectOwnership>
+                <natureOfOwnership>
+                    <value>See footnote</value>
+                    <footnoteId id="F2"/>
+                </natureOfOwnership>
+            </ownershipNature>
+        </nonDerivativeTransaction>
+        <nonDerivativeTransaction>
+            <securityTitle>
+                <value>Class A Common Stock</value>
+            </securityTitle>
+            <transactionDate>
+                <value>2024-06-10</value>
+            </transactionDate>
+            <transactionCoding>
+                <transactionFormType>4</transactionFormType>
+                <transactionCode>P</transactionCode>
+                <equitySwapInvolved>0</equitySwapInvolved>
+            </transactionCoding>
+            <transactionAmounts>
+                <transactionShares>
+                    <value>100</value>
+                </transactionShares>
+                <transactionPricePerShare>
+                    <value>13</value>
+                </transactionPricePerShare>
+                <transactionAcquiredDisposedCode>
+                    <value>A</value>
+                </transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>1460769</value>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>I</value>
+                </directOrIndirectOwnership>
+                <natureOfOwnership>
+                    <value>See footnote</value>
+                    <footnoteId id="F2"/>
+                </natureOfOwnership>
+            </ownershipNature>
+        </nonDerivativeTransaction>
+    </nonDerivativeTable>
+
+    <derivativeTable>
+        <derivativeHolding>
+            <securityTitle>
+                <value>Warrants to purchase Class A Common Stock</value>
+            </securityTitle>
+            <conversionOrExercisePrice>
+                <value>11.5</value>
+            </conversionOrExercisePrice>
+            <exerciseDate>
+                <footnoteId id="F3"/>
+            </exerciseDate>
+            <expirationDate>
+                <footnoteId id="F4"/>
+            </expirationDate>
+            <underlyingSecurity>
+                <underlyingSecurityTitle>
+                    <value>Class A Common Stock</value>
+                </underlyingSecurityTitle>
+                <underlyingSecurityShares>
+                    <value>71347</value>
+                </underlyingSecurityShares>
+            </underlyingSecurity>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>71347</value>
+                    <footnoteId id="F1"/>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>I</value>
+                </directOrIndirectOwnership>
+                <natureOfOwnership>
+                    <value>See footnote</value>
+                    <footnoteId id="F2"/>
+                </natureOfOwnership>
+            </ownershipNature>
+        </derivativeHolding>
+    </derivativeTable>
+
+    <footnotes>
+        <footnote id="F1">The Reporting Persons may be deemed to own a total of 71,347 units, with each unit consisting of one share of Class A Common Stock and one redeemable warrant, and each warrant entitling the holder thereof to purchase one share of Class A Common Stock for $11.50 per share.</footnote>
+        <footnote id="F2">The reported securities are held directly by ZUU Funders Co. Ltd. (&quot;Funders&quot;) and may be deemed to be held indirectly by ZUU Target Fund for SBC Medical Group HD Investment Partnership (the &quot;Fund&quot;), ZUU Co. Ltd. (&quot;ZUU&quot;), and Kazumasa Tomita (&quot;Mr. Tomita&quot; and, together with Funders, the Fund, and ZUU, the &quot;Reporting Persons&quot;).  Funders is the operating partner of the Fund and a wholly-owned subsidiary of ZUU.  ZUU is majority owned and controlled by Mr. Tomita.  The filing of this Form 4 shall not be construed as an admission that the Reporting Persons are or were for the purposes of Section 16(a) of the Securities Exchange Act of 1934, as amended, or otherwise the beneficial owners of any of the securities of the issuer reported herein. Pursuant to Rule 16a-1, the Reporting Persons disclaim such beneficial ownership, except to the extent of their pecuniary interest.</footnote>
+        <footnote id="F3">The warrants become exercisable on the later of (i) 30 days after the completion of the issuer's initial business combination and (ii) 12 months from the effective date of the registration statement on Form S-1 (File No. 333-265571) for registrant's initial public offering.</footnote>
+        <footnote id="F4">The warrants expire five years after the completion of the issuer's initial business combination or earlier upon redemption or liquidation, as described in the issuer's prospectus filed with the U.S. Securities and Exchange Commission.</footnote>
+    </footnotes>
+
+    <ownerSignature>
+        <signatureName>Zuu Co. Ltd. /s/ Kazumasa Tomita Name: Kazumasa Tomita Title:  President</signatureName>
+        <signatureDate>2024-06-10</signatureDate>
+    </ownerSignature>
+
+    <ownerSignature>
+        <signatureName>ZUU Funders Co. Ltd. /s/ Kazumasa Tomita Name: Kazumasa Tomita Title: President</signatureName>
+        <signatureDate>2024-06-10</signatureDate>
+    </ownerSignature>
+
+    <ownerSignature>
+        <signatureName>ZUU Target Fund for SBC Medical Group HD Investment Partnership /s/ Kazumasa Tomita Name: Kazumasa Tomita Title: President of Zuu Funders Co. Ltd., its Operating Partner</signatureName>
+        <signatureDate>2024-06-10</signatureDate>
+    </ownerSignature>
+
+    <ownerSignature>
+        <signatureName>/s/ Kazumasa Tomita</signatureName>
+        <signatureDate>2024-06-10</signatureDate>
+    </ownerSignature>
+</ownershipDocument>
+</XML>
+</TEXT>
+</DOCUMENT>
+</SEC-DOCUMENT>

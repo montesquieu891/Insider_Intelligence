@@ -1,0 +1,219 @@
+<SEC-DOCUMENT>0000950170-24-058645.txt : 20240513
+<SEC-HEADER>0000950170-24-058645.hdr.sgml : 20240513
+<ACCEPTANCE-DATETIME>20240513160741
+ACCESSION NUMBER:		0000950170-24-058645
+CONFORMED SUBMISSION TYPE:	4
+PUBLIC DOCUMENT COUNT:		1
+CONFORMED PERIOD OF REPORT:	20240510
+FILED AS OF DATE:		20240513
+DATE AS OF CHANGE:		20240513
+
+REPORTING-OWNER:	
+
+	OWNER DATA:	
+		COMPANY CONFORMED NAME:			Colonial House Capital Ltd
+		CENTRAL INDEX KEY:			0002010958
+		ORGANIZATION NAME:           	
+		STATE OF INCORPORATION:			A6
+		FISCAL YEAR END:			0131
+
+	FILING VALUES:
+		FORM TYPE:		4
+		SEC ACT:		1934 Act
+		SEC FILE NUMBER:	001-13888
+		FILM NUMBER:		24939059
+
+	BUSINESS ADDRESS:	
+		STREET 1:		17 PRINCE ARTHUR AVE
+		STREET 2:		2ND FLOOR
+		CITY:			TORONTO
+		STATE:			A6
+		ZIP:			M5R1B2
+		BUSINESS PHONE:		416-356-4933
+
+	MAIL ADDRESS:	
+		STREET 1:		17 PRINCE ARTHUR AVE
+		STREET 2:		2ND FLOOR
+		CITY:			TORONTO
+		STATE:			A6
+		ZIP:			M5R1B2
+
+REPORTING-OWNER:	
+
+	OWNER DATA:	
+		COMPANY CONFORMED NAME:			WJS Investments Ltd
+		CENTRAL INDEX KEY:			0002021101
+		ORGANIZATION NAME:           	
+		STATE OF INCORPORATION:			A6
+		FISCAL YEAR END:			0131
+
+	FILING VALUES:
+		FORM TYPE:		4
+		SEC ACT:		1934 Act
+		SEC FILE NUMBER:	001-13888
+		FILM NUMBER:		24939058
+
+	BUSINESS ADDRESS:	
+		STREET 1:		17 PRINCE ARTHUR AVENUE
+		STREET 2:		2ND FLOOR
+		CITY:			TORONTO
+		STATE:			A6
+		ZIP:			M5R 1B2
+		BUSINESS PHONE:		647-327-8032
+
+	MAIL ADDRESS:	
+		STREET 1:		17 PRINCE ARTHUR AVENUE
+		STREET 2:		2ND FLOOR
+		CITY:			TORONTO
+		STATE:			A6
+		ZIP:			M5R 1B2
+
+ISSUER:		
+
+	COMPANY DATA:	
+		COMPANY CONFORMED NAME:			GRAFTECH INTERNATIONAL LTD
+		CENTRAL INDEX KEY:			0000931148
+		STANDARD INDUSTRIAL CLASSIFICATION:	ELECTRICAL INDUSTRIAL APPARATUS [3620]
+		ORGANIZATION NAME:           	04 Manufacturing
+		IRS NUMBER:				272496053
+		FISCAL YEAR END:			1231
+
+	BUSINESS ADDRESS:	
+		STREET 1:		982 KEYNOTE CIRCLE
+		CITY:			BROOKLYN HEIGHTS
+		STATE:			OH
+		ZIP:			44131
+		BUSINESS PHONE:		2166762000
+
+	MAIL ADDRESS:	
+		STREET 1:		982 KEYNOTE CIRCLE
+		CITY:			BROOKLYN HEIGHTS
+		STATE:			OH
+		ZIP:			44131
+
+	FORMER COMPANY:	
+		FORMER CONFORMED NAME:	UCAR INTERNATIONAL INC
+		DATE OF NAME CHANGE:	19941011
+</SEC-HEADER>
+<DOCUMENT>
+<TYPE>4
+<SEQUENCE>1
+<FILENAME>ownership.xml
+<DESCRIPTION>4
+<TEXT>
+<XML>
+<?xml version="1.0"?>
+<ownershipDocument>
+
+    <schemaVersion>X0508</schemaVersion>
+
+    <documentType>4</documentType>
+
+    <periodOfReport>2024-05-10</periodOfReport>
+
+    <issuer>
+        <issuerCik>0000931148</issuerCik>
+        <issuerName>GRAFTECH INTERNATIONAL LTD</issuerName>
+        <issuerTradingSymbol>EAF</issuerTradingSymbol>
+    </issuer>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0002010958</rptOwnerCik>
+            <rptOwnerName>Colonial House Capital Ltd</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>17 PRINCE ARTHUR AVENUE, 2ND FLOOR</rptOwnerStreet1>
+            <rptOwnerStreet2></rptOwnerStreet2>
+            <rptOwnerCity>TORONTO</rptOwnerCity>
+            <rptOwnerState>A6</rptOwnerState>
+            <rptOwnerZipCode>M5R 1B2</rptOwnerZipCode>
+            <rptOwnerStateDescription>ONTARIO, CANADA</rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isDirector>false</isDirector>
+            <isOfficer>false</isOfficer>
+            <isTenPercentOwner>true</isTenPercentOwner>
+            <isOther>false</isOther>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0002021101</rptOwnerCik>
+            <rptOwnerName>WJS Investments Ltd</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>17 PRINCE ARTHUR AVENUE, 2ND FLOOR</rptOwnerStreet1>
+            <rptOwnerStreet2></rptOwnerStreet2>
+            <rptOwnerCity>TORONTO</rptOwnerCity>
+            <rptOwnerState>A6</rptOwnerState>
+            <rptOwnerZipCode>M5R 1B2</rptOwnerZipCode>
+            <rptOwnerStateDescription>ONTARIO, CANADA</rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isDirector>false</isDirector>
+            <isOfficer>false</isOfficer>
+            <isTenPercentOwner>true</isTenPercentOwner>
+            <isOther>false</isOther>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <aff10b5One>true</aff10b5One>
+
+    <nonDerivativeTable>
+        <nonDerivativeTransaction>
+            <securityTitle>
+                <value>Common stock, $0.01 par value per share</value>
+            </securityTitle>
+            <transactionDate>
+                <value>2024-05-10</value>
+            </transactionDate>
+            <transactionCoding>
+                <transactionFormType>4</transactionFormType>
+                <transactionCode>P</transactionCode>
+                <equitySwapInvolved>false</equitySwapInvolved>
+            </transactionCoding>
+            <transactionAmounts>
+                <transactionShares>
+                    <value>500000</value>
+                </transactionShares>
+                <transactionPricePerShare>
+                    <value>1.7405</value>
+                </transactionPricePerShare>
+                <transactionAcquiredDisposedCode>
+                    <value>A</value>
+                </transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>31025291</value>
+                    <footnoteId id="F1"/>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>D</value>
+                </directOrIndirectOwnership>
+            </ownershipNature>
+        </nonDerivativeTransaction>
+    </nonDerivativeTable>
+
+    <footnotes>
+        <footnote id="F1">In addition, WJS Investments Limited, an affiliated entity of Colonial House Capital Limited, beneficially owns 1,128,640 shares of Common stock, $0.01 par value per share, of the Issuer.</footnote>
+    </footnotes>
+
+    <ownerSignature>
+        <signatureName>/s/ Walter Schroeder, Title: Chairman, Colonial House Capital Limited</signatureName>
+        <signatureDate>2024-05-13</signatureDate>
+    </ownerSignature>
+
+    <ownerSignature>
+        <signatureName>/s/ Walter Schroeder, Title: President, WJS Investments Limited</signatureName>
+        <signatureDate>2024-05-13</signatureDate>
+    </ownerSignature>
+</ownershipDocument>
+</XML>
+</TEXT>
+</DOCUMENT>
+</SEC-DOCUMENT>

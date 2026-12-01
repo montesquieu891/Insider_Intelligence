@@ -1,0 +1,303 @@
+<SEC-DOCUMENT>0000950170-24-056034.txt : 20240508
+<SEC-HEADER>0000950170-24-056034.hdr.sgml : 20240508
+<ACCEPTANCE-DATETIME>20240508184320
+ACCESSION NUMBER:		0000950170-24-056034
+CONFORMED SUBMISSION TYPE:	4
+PUBLIC DOCUMENT COUNT:		1
+CONFORMED PERIOD OF REPORT:	20240506
+FILED AS OF DATE:		20240508
+DATE AS OF CHANGE:		20240508
+
+REPORTING-OWNER:	
+
+	OWNER DATA:	
+		COMPANY CONFORMED NAME:			Meister Keith A.
+		CENTRAL INDEX KEY:			0001307631
+		ORGANIZATION NAME:           	
+
+	FILING VALUES:
+		FORM TYPE:		4
+		SEC ACT:		1934 Act
+		SEC FILE NUMBER:	001-41783
+		FILM NUMBER:		24927917
+
+	MAIL ADDRESS:	
+		STREET 1:		C/O ICAHN CAPITAL LP
+		STREET 2:		767 FIFTH AVENUE, SUITE 4700
+		CITY:			NEW YORK
+		STATE:			NY
+		ZIP:			10153
+
+	FORMER NAME:	
+		FORMER CONFORMED NAME:	Meister Keith
+		DATE OF NAME CHANGE:	20041102
+
+REPORTING-OWNER:	
+
+	OWNER DATA:	
+		COMPANY CONFORMED NAME:			Corvex Management LP
+		CENTRAL INDEX KEY:			0001535472
+		ORGANIZATION NAME:           	
+		STATE OF INCORPORATION:			DE
+		FISCAL YEAR END:			1231
+
+	FILING VALUES:
+		FORM TYPE:		4
+		SEC ACT:		1934 Act
+		SEC FILE NUMBER:	001-41783
+		FILM NUMBER:		24927918
+
+	BUSINESS ADDRESS:	
+		STREET 1:		667 MADISON AVENUE
+		CITY:			NEW YORK
+		STATE:			NY
+		ZIP:			10065
+		BUSINESS PHONE:		(212) 474 6700
+
+	MAIL ADDRESS:	
+		STREET 1:		667 MADISON AVENUE
+		CITY:			NEW YORK
+		STATE:			NY
+		ZIP:			10065
+
+ISSUER:		
+
+	COMPANY DATA:	
+		COMPANY CONFORMED NAME:			Vestis Corp
+		CENTRAL INDEX KEY:			0001967649
+		STANDARD INDUSTRIAL CLASSIFICATION:	WHOLESALE-MISCELLANEOUS NONDURABLE GOODS [5190]
+		ORGANIZATION NAME:           	07 Trade & Services
+		IRS NUMBER:				922573927
+		STATE OF INCORPORATION:			DE
+		FISCAL YEAR END:			0927
+
+	BUSINESS ADDRESS:	
+		STREET 1:		500 COLONIAL CENTER PARKWAY
+		STREET 2:		SUITE 140
+		CITY:			ROSWELL
+		STATE:			GA
+		ZIP:			30076
+		BUSINESS PHONE:		470-226-3655
+
+	MAIL ADDRESS:	
+		STREET 1:		500 COLONIAL CENTER PARKWAY
+		STREET 2:		SUITE 140
+		CITY:			ROSWELL
+		STATE:			GA
+		ZIP:			30076
+
+	FORMER COMPANY:	
+		FORMER CONFORMED NAME:	Epic NewCo, Inc.
+		DATE OF NAME CHANGE:	20230228
+</SEC-HEADER>
+<DOCUMENT>
+<TYPE>4
+<SEQUENCE>1
+<FILENAME>ownership.xml
+<DESCRIPTION>4
+<TEXT>
+<XML>
+<?xml version="1.0"?>
+<ownershipDocument>
+
+    <schemaVersion>X0508</schemaVersion>
+
+    <documentType>4</documentType>
+
+    <periodOfReport>2024-05-06</periodOfReport>
+
+    <issuer>
+        <issuerCik>0001967649</issuerCik>
+        <issuerName>Vestis Corp</issuerName>
+        <issuerTradingSymbol>VSTS</issuerTradingSymbol>
+    </issuer>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0001535472</rptOwnerCik>
+            <rptOwnerName>Corvex Management LP</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>667 MADISON AVENUE</rptOwnerStreet1>
+            <rptOwnerStreet2></rptOwnerStreet2>
+            <rptOwnerCity>NEW YORK</rptOwnerCity>
+            <rptOwnerState>NY</rptOwnerState>
+            <rptOwnerZipCode>10065</rptOwnerZipCode>
+            <rptOwnerStateDescription></rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isDirector>false</isDirector>
+            <isOfficer>false</isOfficer>
+            <isTenPercentOwner>true</isTenPercentOwner>
+            <isOther>false</isOther>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0001307631</rptOwnerCik>
+            <rptOwnerName>Meister Keith A.</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>667 MADISON AVENUE</rptOwnerStreet1>
+            <rptOwnerStreet2></rptOwnerStreet2>
+            <rptOwnerCity>NEW YORK</rptOwnerCity>
+            <rptOwnerState>NY</rptOwnerState>
+            <rptOwnerZipCode>10065</rptOwnerZipCode>
+            <rptOwnerStateDescription></rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isDirector>false</isDirector>
+            <isOfficer>false</isOfficer>
+            <isTenPercentOwner>true</isTenPercentOwner>
+            <isOther>false</isOther>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <aff10b5One>false</aff10b5One>
+
+    <nonDerivativeTable>
+        <nonDerivativeTransaction>
+            <securityTitle>
+                <value>Common Stock</value>
+            </securityTitle>
+            <transactionDate>
+                <value>2024-05-06</value>
+            </transactionDate>
+            <transactionCoding>
+                <transactionFormType>4</transactionFormType>
+                <transactionCode>P</transactionCode>
+                <equitySwapInvolved>false</equitySwapInvolved>
+            </transactionCoding>
+            <transactionAmounts>
+                <transactionShares>
+                    <value>1828009</value>
+                </transactionShares>
+                <transactionPricePerShare>
+                    <value>9.54</value>
+                    <footnoteId id="F1"/>
+                </transactionPricePerShare>
+                <transactionAcquiredDisposedCode>
+                    <value>A</value>
+                </transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>14973187</value>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>I</value>
+                </directOrIndirectOwnership>
+                <natureOfOwnership>
+                    <value>See footnotes</value>
+                    <footnoteId id="F2"/>
+                    <footnoteId id="F3"/>
+                </natureOfOwnership>
+            </ownershipNature>
+        </nonDerivativeTransaction>
+        <nonDerivativeTransaction>
+            <securityTitle>
+                <value>Common Stock</value>
+            </securityTitle>
+            <transactionDate>
+                <value>2024-05-07</value>
+            </transactionDate>
+            <transactionCoding>
+                <transactionFormType>4</transactionFormType>
+                <transactionCode>P</transactionCode>
+                <equitySwapInvolved>false</equitySwapInvolved>
+            </transactionCoding>
+            <transactionAmounts>
+                <transactionShares>
+                    <value>996300</value>
+                </transactionShares>
+                <transactionPricePerShare>
+                    <value>10.43</value>
+                    <footnoteId id="F4"/>
+                </transactionPricePerShare>
+                <transactionAcquiredDisposedCode>
+                    <value>A</value>
+                </transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>15969487</value>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>I</value>
+                </directOrIndirectOwnership>
+                <natureOfOwnership>
+                    <value>See footnotes</value>
+                    <footnoteId id="F2"/>
+                    <footnoteId id="F3"/>
+                </natureOfOwnership>
+            </ownershipNature>
+        </nonDerivativeTransaction>
+        <nonDerivativeTransaction>
+            <securityTitle>
+                <value>Common  Stock</value>
+            </securityTitle>
+            <transactionDate>
+                <value>2024-05-08</value>
+            </transactionDate>
+            <transactionCoding>
+                <transactionFormType>4</transactionFormType>
+                <transactionCode>P</transactionCode>
+                <equitySwapInvolved>false</equitySwapInvolved>
+            </transactionCoding>
+            <transactionAmounts>
+                <transactionShares>
+                    <value>622346</value>
+                </transactionShares>
+                <transactionPricePerShare>
+                    <value>10.43</value>
+                    <footnoteId id="F5"/>
+                </transactionPricePerShare>
+                <transactionAcquiredDisposedCode>
+                    <value>A</value>
+                </transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>16591833</value>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>I</value>
+                </directOrIndirectOwnership>
+                <natureOfOwnership>
+                    <value>See footnotes</value>
+                    <footnoteId id="F2"/>
+                    <footnoteId id="F3"/>
+                </natureOfOwnership>
+            </ownershipNature>
+        </nonDerivativeTransaction>
+    </nonDerivativeTable>
+
+    <footnotes>
+        <footnote id="F1">The price reported in Column 4 is a weighted average price. These shares were purchased in multiple transactions at prices ranging from $9.21 to $9.96, inclusive. The reporting persons undertake to provide to Vestis Corporation (the &quot;Issuer&quot;), any security holder of the Issuer, or the staff of the Securities and Exchange Commission, upon request, full information regarding the number of shares purchased at each separate price within the ranges set forth in footnotes (1), (4), and (5) to this Form 4.</footnote>
+        <footnote id="F2">Investment funds advised by Corvex Management LP (&quot;Corvex&quot;) directly hold 16,591,833 shares of common stock of the Issuer reported herein. Mr. Meister may be deemed to indirectly beneficially own these shares by virtue of Mr. Meister's control of the general partner of Corvex.</footnote>
+        <footnote id="F3">For the purposes of this filing, each of Corvex or Mr. Meister disclaims beneficial ownership of the reported securities except to the extent of his or its pecuniary interest therein. This filing shall not be deemed an admission that Corvex or Mr. Meister is the beneficial owner of any of the reported securities for purposes of Section 16 of the Securities Exchange Act of 1934, as amended, or otherwise.</footnote>
+        <footnote id="F4">The price reported in Column 4 is a weighted average price. These shares were purchased in multiple transactions at prices ranging from $10.21 to $10.62, inclusive.</footnote>
+        <footnote id="F5">The price reported in Column 4 is a weighted average price. These shares were purchased in multiple transactions at prices ranging from $10.02 to $10.66, inclusive.</footnote>
+    </footnotes>
+
+    <ownerSignature>
+        <signatureName>CORVEX MANAGEMENT LP Name: /s/ Keith Meister Title: Managing Partner</signatureName>
+        <signatureDate>2024-05-08</signatureDate>
+    </ownerSignature>
+
+    <ownerSignature>
+        <signatureName>/s/ Keith Meister</signatureName>
+        <signatureDate>2024-05-08</signatureDate>
+    </ownerSignature>
+</ownershipDocument>
+</XML>
+</TEXT>
+</DOCUMENT>
+</SEC-DOCUMENT>

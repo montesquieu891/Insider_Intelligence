@@ -1,0 +1,175 @@
+# CLAUDE.md — Insider Intelligence
+
+Este archivo define las reglas de gobierno, restricciones regulatorias y estándares técnicos del repositorio **Insider Intelligence**. Leé estas instrucciones completas antes de proponer arquitectura, crear archivos o escribir código.
+
+---
+
+## 1. Propósito y Regla Epistemológica
+
+**Insider Intelligence** es una plataforma *research-first* de investigación cuantitativa e inteligencia financiera sobre operaciones colectivas de insiders corporativos a partir de filings públicos de SEC EDGAR (Forms 3, 4, 4/A y 5).
+
+- **Principio rector:** No construimos un sistema para forzar resultados positivos; construimos un laboratorio reproducible para comprobar si existe información predictiva y bajo qué condiciones. Los resultados nulos o negativos son válidos y deseables si reflejan la realidad empírica.
+- **Separación de evidencia:** Nunca confundir significancia estadística, capacidad predictiva fuera de muestra y rentabilidad económica neta de costos.
+
+---
+
+## 2. Fase Actual y Restricciones de Alcance (Anti-Overengineering)
+
+**Fase activa:** `Fase 3 (T3) — Security Master y Datos de Mercado (Opción A — USD 0)`.
+
+*Fase 1 (T1) cerrada:* spike EDGAR (`docs/spike_01_report.md`), parser Form 4/4A + Golden Set de 32 filings (`docs/parser_01_audit.md`).
+
+*Fase 2 (T2) cerrada (2026-12-01):* lakehouse in-sample 2019 + 2022 (`docs/pilot_01_descriptive.md`), inspección de precio idéntico (`docs/pilot_identical_price_inspection.md`) y **Pre-Registro Econométrico** (`docs/03_preregistered_protocol.md`). Los trimestres `>= 2023q1` (holdout) sólo pueden ingerirse con `--allow-holdout-structure-only` y únicamente para validar estructura.
+
+**Línea base CONGELADA:** reglas de footnotes `v3` (`src/insider_intel/parsers/footnote_flags.py`), embudo de `src/insider_intel/lakehouse/audit_pilot.py` y `docs/03_preregistered_protocol.md`. No se modifican; un cambio sólo entra como enmienda versionada del protocolo (`docs/03a_…`), fechada y previa al resultado que afecta. Hashes SHA-256 al congelar (el directorio aún no es repo Git: inicializarlo y etiquetar esta línea base antes de descargar precios):
+  * `src/insider_intel/parsers/footnote_flags.py` — `61b800a50ca33d4f1e6da1402dfe3b9794967f05a8d5b76a8f36dec8bbb3af7a`
+  * `src/insider_intel/parsers/form4.py` — `576571e35fc0567183a20fdb2dfd5a9eb6e36cb91abad64c3ed5911e0008b178`
+  * `src/insider_intel/lakehouse/audit_pilot.py` — `976aa0ef95d405b8b974650f58032cfdce23648fbfb300c1673bf2c1081cc7a4`
+  * `docs/03_preregistered_protocol.md` — `826ece4eecef5d7ce593ff691b1d275751cdaa1fff89cd09c261266b0be9c482`
+  * `data/golden/golden_manifest.json` — `f8775acfb098e2ef30d2989b2b5b97204f06faf7b77c0fc5058643634a763565`
+
+### PROHIBIDO en la fase actual (no crear ni configurar hasta orden explícita):
+- NO crear bases de datos PostgreSQL, ORM, migraciones ni contenedores Docker.
+- NO crear dashboards, frontends ni APIs web (sin Streamlit, FastAPI ni React).
+- NO escribir modelos de Machine Learning, scores heurísticos compuestos ni backtesters.
+- Pre-registro cerrado: en T3 sólo se descargan precios con las fuentes de §5.1 y caché inmutable; NO se calculan retornos, alfas ni backtests hasta completar los controles de ticker reuse y atrición (§6 del protocolo), y NUNCA sobre el holdout.
+- NO crear carpetas vacías especulativas ni paquetes sin uso inmediato.
+
+---
+
+## 3. Stack Tecnológico y Estructura Mínima
+
+### Stack aprobado (Fase de Investigación / Lakehouse)
+- **Lenguaje:** Python 3.11+ (con type hints estrictos).
+- **HTTP / Parsing:** `httpx`, `lxml`.
+- **Datos analíticos:** `duckdb`, `polars` (o `pyarrow`) sobre archivos `Parquet` locales.
+- **Testing y calidad:** `pytest`, `ruff`.
+
+### Estructura de repositorio permitida
+```text
+insider-intelligence/
+├── CLAUDE.md
+├── pyproject.toml
+├── .env.example
+├── docs/                  # Especificaciones, pre-registro y auditorías
+├── data/                  # Ignorado por Git (excepto data/golden/)
+│   ├── raw/               # Cache inmutable de archivos SEC (.txt, .xml, .zip)
+│   ├── processed/         # Tablas Parquet particionadas
+│   └── golden/            # Fixtures XML reales + JSON de ground truth versionados
+├── src/
+│   └── insider_intel/
+│       ├── edgar/         # Cliente Fair Access, cache y descarga
+│       ├── parsers/       # Parser Form 4 / 4A y extractor SGML
+│       ├── quality/       # Validaciones, Golden Set y reportes de anomalías
+│       └── lakehouse/     # Descubrimiento (DERA índice), ingesta Parquet y auditoría descriptiva
+└── tests/
+
+```
+
+---
+
+## 4. Reglas Regulatorias de SEC EDGAR (No Negociables)
+
+Cualquier violación a estas reglas invalida el dataset.
+
+### 4.1. SEC Fair Access Policy
+
+* **User-Agent obligatorio:** Todo request a `sec.gov` o `data.sec.gov` debe leer la variable de entorno `SEC_USER_AGENT` con formato `"Nombre Apellido email@dominio.com"`. Si la variable no existe, el cliente debe fallar rápido (*fail fast*) sin emitir requests. Nunca hardcodear datos personales en el código.
+* **Rate limit estricto:** Máximo **8 requests/segundo** (margen de seguridad bajo el límite oficial de 10 req/s), con *exponential backoff* ante códigos `429` o `503`.
+* **Caché local obligatoria:** Todo archivo descargado de EDGAR debe guardarse tal cual (*as-filed*) en `data/raw/`. Nunca volver a descargar un recurso que ya exista en caché local.
+* **Endpoint correcto:** No iterar `data.sec.gov/submissions/` sobre miles de CIKs para monitoreo en vivo; usar índices diarios/trimestrales o feeds específicos según la fase.
+* **URL de filings (observado en el backfill):** primaria = ruta plana canónica de `master.idx` (`/Archives/edgar/data/{cik}/{accession}.txt`); fallbacks = ruta anidada (`/{cik}/{acc_sin_guiones}/{accession}.txt`, que devolvió 504 instantáneos del borde CDN) y la ruta plana bajo el CIK del primer reporting owner. Política rápida: ≤ 2 reintentos cortos (0,5 s / 1,5 s) ante 500/502/504, 0 ante 404, y backoff largo sólo al final si alguna falla fue transitoria. **429/503 siempre conservan el backoff exponencial largo** (son señales de throttling de Fair Access). La ingesta corre por defecto a `--rate 6.0` req/s globales (tope duro 8.0).
+
+### 4.2. Reloj de Observabilidad ($\tau = 0$) — Regla de las 10:00 PM ET
+
+* Bajo **Rule 13(a)(4) de Regulation S-T**, los Forms 3/4/5 enviados hasta las **22:00 ET** reciben la `filingDate` de ese mismo día, aunque el mercado cerró a las 16:00 ET.
+* **Regla estricta:** Jamás usar `filingDate` ni `transactionDate` como timestamp de disponibilidad pública en el mercado.
+* Extraer siempre `ACCEPTANCE-DATETIME` desde el encabezado SGML (`.txt` / `.hdr.sgml`) o metadatos oficiales, convirtiéndolo explícitamente a UTC y `America/New_York`.
+* Mantener siempre separados:
+* `transaction_date`: fecha económica de ejecución (para medir concentración temporal real).
+* `acceptance_datetime_utc`: instante exacto de observabilidad pública ($\tau = 0$).
+
+
+
+### 4.3. Trampas Estructurales de Form 4
+
+* **Joint Filings (falsos clusters):** Un único Form 4 puede declarar hasta 10 `<reportingOwner>` (ej. un fondo, su General Partner y un socio). Nunca contar múltiples `owner_cik` dentro del mismo `accession_number` o compartiendo la misma titularidad indirecta como compradores independientes de un cluster.
+* **Roles:** Conservar los flags originales (`isDirector`, `isOfficer`, `isTenPercentOwner`, `isOther`) y `officerTitle` crudo. Separar explícitamente a los **10% Owners** institucionales de los **Officers & Directors**.
+* **Form 4/A (Enmiendas — Modelo Bitemporal):** Un Form 4/A no contiene punteros relacionales exactos a las filas que corrige. Nunca sobrescribir ni borrar registros originales en almacenamiento. Conservar cada presentación *as-filed* con su `accession_number` y `acceptance_datetime_utc` para permitir consultas *point-in-time* (`as_of`).
+* **Códigos de transacción y Derivados:** Soportar los 20 códigos oficiales de la SEC (`P, S, V, A, D, F, I, M, C, E, H, O, X, G, L, W, Z, J, K, U`). Mantener estrictamente separadas las tablas `<nonDerivativeTransaction>` y `<derivativeTransaction>`. Nunca sumar cantidades ni importes entre acciones comunes y derivados.
+* **Footnotes obligatorios:** Preservar el texto completo de todos los `<footnote>` y su mapeo (`footnoteId`) a cada campo/transacción. Son críticos para distinguir compras privadas/PIPEs dentro del código `P`, precios promedio ponderados y planes 10b5-1 pre-2023.
+* **Decisión arquitectónica — DERA sólo como índice de descubrimiento (probada en `docs/parser_01_audit.md`):** Los TSV de SEC DERA sufren compactación de columnas dispersas (`NATURE_OF_OWNERSHIP`, `*_FN` desplazados a filas de otras transacciones), corrupción de roles en *joint filings* (flags de varios owners fusionados en uno y NULL en el resto) y redondeo a 2 decimales (`0.001 -> 0.0`), y además omiten `ACCEPTANCE-DATETIME` y `SEC FILE NUMBER`. Por lo tanto, **DERA se usa únicamente como índice de descubrimiento de `ACCESSION_NUMBER`** (y del `ISSUERCIK` necesario para construir la URL), y el archivo crudo `.txt` (SGML + XML) cacheado en `data/raw/filings/` es la **única fuente de verdad** de todas las tablas Parquet del lakehouse.
+* **Footnotes de transacción vs. tenencia posterior:** Las referencias dentro de `<postTransactionAmounts>` describen la tenencia resultante (DRIP, RSUs, cuentas agregadas), no la compra. Los flags de naturaleza de la compra (`10b5_1`, `weighted_avg`, `private_placement_or_offering`, `automated_plan`, `units_or_nav`) se evalúan sólo sobre footnotes de transacción. Los flags que describen al reportante o al filing (`no_discretion`, `amendment_reason`) se evalúan sobre transacción + tenencia posterior + `<remarks>`.
+* **10b5-1 a nivel filing vs. transacción:** `filing_aff_10b5_one` (checkbox XML, tri-estado, tabla `filings`) y `tx_fn_mentions_10b5_1` (mención en footnotes de transacción, tabla `nonderiv_transactions`) son señales distintas y nunca se fusionan en una sola columna.
+* **Rule 10b5-1 (`<aff10b5One>`):** El checkbox XML es obligatorio recién desde el **1 de abril de 2023**. Almacenar el campo como tri-estado (`true`, `false`, `null / pre_regime`); nunca interpretar su ausencia antes de abril 2023 como "operación discrecional confirmada".
+
+### 4.4. Reglas empíricas confirmadas (Spike 01 — `docs/spike_01_report.md`)
+
+* **Normalización booleana universal:** El XML y DERA mezclan codificaciones (`AFF10B5ONE` en 2024Q2: `'0'`, `'false'`, `'1'`, `'true'`, NULL; flags de rol `1/0` vs `true/false`). Todo booleano de Form 4 / DERA (`aff10b5One`, `isDirector`, `isOfficer`, `isTenPercentOwner`, `isOther`, `equitySwapInvolved`, `notSubjectToSection16`) se normaliza estrictamente: `{'1', 'true'} -> True`, `{'0', 'false'} -> False`, vacío/ausente `-> None`. Cualquier otro valor -> `None` + evento de calidad `unexpected_boolean` (nunca adivinar).
+* **Bug histórico de `RPTOWNER_RELATIONSHIP` en DERA:** Nunca hacer `.split(",")` ingenuo. En 2019Q2 existen 761 filas sin coma (`'DirectorOther'`, `'TenPercentOwnerOther'`, `'Director,OfficerOther'`, ...). En DERA, detectar flags por subcadena canónica (`Director`, `Officer`, `TenPercentOwner`, `Other`); en el parser, la fuente de verdad son siempre los 4 tags booleanos explícitos del XML.
+* **Contexto completo por transacción:** Cada transacción lleva la unión ordenada y sin duplicados de **todos** los `footnoteId` referenciados en cualquier sub-elemento (`securityTitle`, `transactionDate`, `deemedExecutionDate`, `transactionCoding`, `transactionTimeliness`, `transactionShares`, `transactionPricePerShare`, `transactionAcquiredDisposedCode`, `sharesOwnedFollowingTransaction`, `directOrIndirectOwnership`, `natureOfOwnership`, y equivalentes de derivados), con su texto pasado por `html.unescape()` (DERA y algunos XML traen entidades doblemente escapadas como `&quot;`), más el texto de `<remarks>` del filing.
+* **Filtros de higiene como flags analíticos (nunca borrar datos crudos):** Toda transacción `P` se conserva *as-filed* y se acompaña de flags explícitos: `is_acquisition` (`A`), `has_valid_positive_price`, `has_valid_positive_shares`, `filing_lag_days`, `is_late_filing_gt_365d`, `is_investment_company_or_bdc` (prefijo `811-` o `814-` en `SEC FILE NUMBER` del encabezado SGML) y clasificación de rol que separa `Other only` y `10% Owner only` de `Officer/Director`. Conteos observados de filas `P` problemáticas (2019Q2 / 2024Q2): precio NULL 40 / 47 (todas con footnote de precio), precio 0 155 / 46, no-adquisición 26 / 17, `TRANS_DATE` > 2 años antes del filing 46 / 51.
+* **Concentración extrema por emisor:** Un solo emisor puede dominar un trimestre (Hyster-Yale `0001173514`: 32,95 % de las filas `P` de 2019Q2, 740 filings, todos con footnote 10b5-1 y rol mayoritario `Other`, compras de un grupo familiar bajo plan). Todo conteo agregado debe reportarse también por emisor y con/sin los emisores dominantes.
+
+* **Compras por plan sin footnote (`docs/smoke_l4_inspection.md`):** Hay compras `P` de planes (directores, DRIP, payroll) que no traen ninguna footnote que lo diga (York Water: 16 insiders con cantidades de 0,005 a 271 acciones al mismo precio exacto). Dos señales estructurales, ambas como flags y nunca como borrado de filas:
+  * `is_fractional_shares` (tabla `nonderiv_transactions`): `True` si `shares` tiene parte decimal no nula (comparación exacta en `Decimal`: `4.519 -> True`, `100.0 -> False`), `None` si `shares` es nulo. El embudo descriptivo lo usa en el **Nivel 5** (L4 + acciones enteras).
+  * **Rule 16a-3(g)** (`16a-3\s*\(\s*g\s*\)`, tolerante a espacios) alimenta `fn_mentions_automated_plan`: la fecha de ejecución la fija el plan, no el insider (ACNB). Reglas de footnotes `v2`.
+  * **Reglas `v3` (congeladas, `docs/pilot_identical_price_inspection.md`):** `rights offering` y `securities purchase agreement` → `fn_mentions_private_placement_or_offering`; `share ownership plan`, `stock purchase plan` y `reinvestment of dividends` → `fn_mentions_automated_plan` (todas sólo sobre footnotes de transacción). Única excepción al aislamiento de §4.3: `directed share program` e `initial public offering` también se leen de footnotes de tenencia posterior para `private_placement_or_offering` (Beyond Meat); DRIP / 10b5-1 / RSU en tenencia posterior siguen sin disparar flags de naturaleza de la compra.
+  * Diagnósticos pendientes para el pre-registro, no reglas todavía: clusters con precio idéntico exacto entre todos los compradores (DNB Financial; inspección literal en `docs/pilot_identical_price_inspection.md`, generada por `inspect_identical_price.py`) y enmiendas 4/A que duplican al Form 4 original dentro del mismo episodio (Ambac, Isabella).
+* **Embudo descriptivo (`audit_pilot.py`):** el **Nivel 1** exige `0 <= filing_lag_days <= 365` además de los flags de higiene: excluye tanto filings > 365 días tarde como filas con `filing_lag_days < 0` (`transaction_date` posterior a la fecha del filing). La Sección 4 compara el Top 10 de emisores en **Nivel 0 vs. Nivel 5** (resultado final del embudo), y la Sección 2.1 incluye la tabla de sensibilidad de clusters L5 ≥ 3 a filtros **candidatos** (frescura ≤ 15 / ≤ 30 días, materialidad, exclusión de precio idéntico, composición C-level), que no son reglas pre-registradas.
+
+### 4.4.1. DERA nunca es fuente de verdad (Parser 01 — `docs/parser_01_audit.md`)
+
+La reconciliación campo por campo del Golden Set (32 filings, 1948 comparaciones) contra los TSV de DERA confirmó defectos sistemáticos de DERA. Regla: **el XML as-filed es la única fuente de verdad**; DERA sólo se usa para descubrir/seleccionar `accession_number` y como control cruzado, nunca como valor final de:
+
+* **Montos (`TRANS_SHARES`, `TRANS_PRICEPERSHARE`, `SHRS_OWND_FOLWNG_TRANS`, etc.):** DERA redondea a 2 decimales half-up (30 casos en el Golden Set; ej. `8.2992 -> 8.3`). Un precio `0.001` aparece como `0.0` en DERA, fabricando falsos "precio cero". Además serializa enteros como float (`25000.0`).
+* **`NATURE_OF_OWNERSHIP` y sus footnotes:** cuando una transacción no trae `<natureOfOwnership>` (típicamente tenencia directa `D`), DERA compacta hacia arriba los valores de las filas siguientes, asignando a transacciones la naturaleza de tenencia y el `NATURE_OF_OWNERSHIP_FN` de otras (observado en 2019Q2 y 2024Q2).
+* **Roles en joint filings (`RPTOWNER_RELATIONSHIP`):** cuando los owners de un mismo filing declaran tags de relación distintos/parciales, DERA puede fusionar los flags en el primer owner y dejar NULL al resto (ej. `0001437749-24-011739`: XML `Director` / `TenPercentOwner` -> DERA `Director,TenPercentOwner` / NULL). Los roles se toman siempre de los 4 tags booleanos por `<reportingOwner>` del XML.
+* **Texto de footnotes:** DERA envuelve algunos campos con comillas estilo CSV (`"..."` con `""` internas) dentro de un TSV; desescapar antes de comparar y preferir el texto del XML.
+
+Cualquier dataset derivado debe construirse parseando el XML; toda diferencia XML vs DERA se registra (clasificada como `normalized`, `dera_rounded` o `mismatch`), nunca se "corrige" silenciosamente en ninguna de las dos direcciones.
+
+### 4.5. Brecha de DERA en $\tau = 0$
+
+* Los Form 3/4/5 Data Sets de DERA (`https://www.sec.gov/files/structureddata/data/insider-transactions-data-sets/<YYYY>q<N>_form345.zip`; la ruta antigua `form-345-data-sets/` devuelve 404) **no contienen `ACCEPTANCE-DATETIME`**: `SUBMISSION.tsv` sólo trae `FILING_DATE` (= `FILED AS OF DATE`). DERA nunca puede usarse sola como reloj de observabilidad. En la Fase T2 deberá enriquecerse cada `accession_number` con `ACCEPTANCE-DATETIME` desde los encabezados SGML (`.txt` / `.hdr.sgml`) o desde `data.sec.gov/submissions/` (respetando §4.1).
+
+---
+
+## 5. Integridad de Datos y Guardrails Econométricos
+
+* **Identificadores primarios:** Usar `issuer_cik` (10 dígitos con ceros a la izquierda) y `accession_number` como claves regulatorias primarias. Nunca usar `ticker` como llave primaria.
+* **Cero Look-Ahead Bias:** Toda transformación histórica (enmiendas, mappings de tickers, fundamentales XBRL, métricas de rareza) debe respetar estrictamente el timestamp `as_of <= acceptance_datetime_utc`.
+* **Holdout bloqueado (2023–2026):** El período **2023-01-01 en adelante** está reservado como muestra *out-of-sample* final. Queda prohibido calcular retornos, ajustar umbrales o seleccionar features usando datos de 2023–2026 hasta que el protocolo pre-registrado esté formalmente congelado. (Sí se permite inspeccionar estructura XML de 2024+ únicamente para validar el parser y el esquema `<aff10b5One>`).
+* **Métricas bien definidas:** No usar `shares_bought / shares_before` sin acotar (división por cero en compras iniciales); usar `shares_bought / shares_after` junto con un flag booleano `is_initial_position`. El ratio sólo se calcula cuando `shares_owned_following >= shares > 0`; en el resto de los casos queda `None` con evento de calidad (en datos reales existen filas `P` con `shares_after < shares_bought`: 6 en 2019Q2, 3 en 2024Q2).
+* **Hygiene flags, no filtros:** Las condiciones de §4.4 (precio nulo/cero, no-adquisición, filing tardío, BDC/fondo, rol `Other only` / `10% Owner only`) se materializan como columnas booleanas. Excluir filas es una decisión del protocolo pre-registrado, nunca del parser ni de la ingesta.
+
+### 5.1. Decisión P0 — Fuentes de datos de mercado para T3 (Opción A: USD 0)
+
+Fijado al cierre de T2 (no ejecutar todavía: sigue prohibido descargar precios hasta congelar el pre-registro). La Fase 3 (T3) usará **sólo fuentes gratuitas**: SEC EDGAR (identidad del emisor, eventos corporativos), **Kenneth French Data Library** (factores y portafolios de referencia) y **`yfinance`** con caché local inmutable (mismas reglas que `data/raw/`: nunca re-descargar lo cacheado). Por la debilidad conocida de estas fuentes, T3 tiene dos guardrails **obligatorios** antes de cualquier estimación:
+
+* **Validación cruzada precio Form 4 vs. mercado (*ticker reuse*):** para cada `issuer_cik` mapeado a un ticker, comparar el `transactionPricePerShare` declarado contra el rango de mercado del mismo día (± tolerancia pre-registrada). Discrepancias sistemáticas indican que el ticker fue reutilizado por otra empresa o que el mapeo CIK → ticker es incorrecto; esos emisores se marcan y se excluyen por regla pre-registrada, nunca a mano.
+* **Auditoría explícita de atrición / deslistados:** identificar vía EDGAR los Form 25 (deslistado) y Form 15 (baja de registro) de cada emisor de la muestra y reportar la atrición por año y causa. Los retornos faltantes por deslistado se tratan con cotas de sensibilidad tipo **Shumway (1997)** (retorno de deslistado imputado, p. ej. −30 % para deslistados por performance, con escenarios alternativos) frente al sesgo de supervivencia de `yfinance`, que sólo cubre tickers vigentes.
+
+---
+
+## 6. Estándares de Ingeniería y Calidad
+
+* **Cero errores silenciosos:** Ante un campo malformado, precio faltante, fecha incoherente o XML inesperado, nunca descartar la fila en silencio ni rellenar con `0`. Registrar el incidente en una estructura de eventos de calidad (`data_quality_events`) con `accession_number`, severidad y detalle.
+* **Trazabilidad total:** Cada fila procesada debe conservar `accession_number` y ruta/URL al documento original de EDGAR para auditoría manual inmediata.
+* **TDD basado en Golden Set:** Toda modificación al parser debe acompañarse de fixtures reales en `data/golden/` y pasar `pytest` sin regresiones.
+* **Higiene de Git:** Nunca commitear `.env`, archivos en `data/raw/` ni archivos `Parquet` grandes.
+
+---
+
+## 7. Protocolo de Trabajo para Claude Code
+
+1. **Un objetivo por tarea:** Implementá únicamente el alcance pedido en el prompt activo. Si detectás dependencias nuevas o cambios estructurales, preguntá antes de modificar la arquitectura.
+2. **Validación antes de cerrar:** Ejecutá `pytest` y `ruff check` al finalizar cada cambio y mostrá la salida real.
+3. **Reporte para auditoría:** Al terminar cada tarea de datos o parsing, entregá siempre:
+* Archivos creados o modificados.
+* Resultado de tests.
+* Conteo real de anomalías, nulos y casos borde encontrados en los datos descargados (sin maquillar ni omitir fallos).
+
+
+
+```

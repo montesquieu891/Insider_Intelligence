@@ -1,0 +1,156 @@
+<SEC-DOCUMENT>0001104659-19-019002.txt : 20190401
+<SEC-HEADER>0001104659-19-019002.hdr.sgml : 20190401
+<ACCEPTANCE-DATETIME>20190401170234
+ACCESSION NUMBER:		0001104659-19-019002
+CONFORMED SUBMISSION TYPE:	4/A
+PUBLIC DOCUMENT COUNT:		1
+CONFORMED PERIOD OF REPORT:	20190325
+FILED AS OF DATE:		20190401
+DATE AS OF CHANGE:		20190401
+
+REPORTING-OWNER:	
+
+	OWNER DATA:	
+		COMPANY CONFORMED NAME:			ALTOMARI ALFRED
+		CENTRAL INDEX KEY:			0001285644
+
+	FILING VALUES:
+		FORM TYPE:		4/A
+		SEC ACT:		1934 Act
+		SEC FILE NUMBER:	001-36464
+		FILM NUMBER:		19721584
+
+	MAIL ADDRESS:	
+		STREET 1:		C/O AGILE THERAPEUTICS, INC.
+		STREET 2:		101 POOR FARM ROAD
+		CITY:			PRINCETON
+		STATE:			NJ
+		ZIP:			08540
+
+ISSUER:		
+
+	COMPANY DATA:	
+		COMPANY CONFORMED NAME:			AGILE THERAPEUTICS INC
+		CENTRAL INDEX KEY:			0001261249
+		STANDARD INDUSTRIAL CLASSIFICATION:	PHARMACEUTICAL PREPARATIONS [2834]
+		IRS NUMBER:				000000000
+		STATE OF INCORPORATION:			DE
+		FISCAL YEAR END:			1231
+
+	BUSINESS ADDRESS:	
+		STREET 1:		101 POOR FARM ROAD
+		CITY:			PRINCETON
+		STATE:			NJ
+		ZIP:			08540-1715
+		BUSINESS PHONE:		609-683-1880
+
+	MAIL ADDRESS:	
+		STREET 1:		101 POOR FARM ROAD
+		CITY:			PRINCETON
+		STATE:			NJ
+		ZIP:			08540-1715
+</SEC-HEADER>
+<DOCUMENT>
+<TYPE>4/A
+<SEQUENCE>1
+<FILENAME>a4a.xml
+<DESCRIPTION>4/A
+<TEXT>
+<XML>
+<?xml version="1.0"?>
+<ownershipDocument>
+
+    <schemaVersion>X0306</schemaVersion>
+
+    <documentType>4/A</documentType>
+
+    <periodOfReport>2019-03-25</periodOfReport>
+
+    <dateOfOriginalSubmission>2019-03-26</dateOfOriginalSubmission>
+
+    <notSubjectToSection16>0</notSubjectToSection16>
+
+    <issuer>
+        <issuerCik>0001261249</issuerCik>
+        <issuerName>AGILE THERAPEUTICS INC</issuerName>
+        <issuerTradingSymbol>AGRX</issuerTradingSymbol>
+    </issuer>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0001285644</rptOwnerCik>
+            <rptOwnerName>ALTOMARI ALFRED</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>101 POOR FARM ROAD</rptOwnerStreet1>
+            <rptOwnerStreet2></rptOwnerStreet2>
+            <rptOwnerCity>PRINCETON</rptOwnerCity>
+            <rptOwnerState>NJ</rptOwnerState>
+            <rptOwnerZipCode>08540</rptOwnerZipCode>
+            <rptOwnerStateDescription></rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isDirector>1</isDirector>
+            <isOfficer>1</isOfficer>
+            <isTenPercentOwner>0</isTenPercentOwner>
+            <isOther>0</isOther>
+            <officerTitle>Chief Executive Officer</officerTitle>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <nonDerivativeTable>
+        <nonDerivativeTransaction>
+            <securityTitle>
+                <value>Common Stock</value>
+            </securityTitle>
+            <transactionDate>
+                <value>2019-03-25</value>
+            </transactionDate>
+            <transactionCoding>
+                <transactionFormType>4</transactionFormType>
+                <transactionCode>P</transactionCode>
+                <equitySwapInvolved>0</equitySwapInvolved>
+            </transactionCoding>
+            <transactionTimeliness>
+                <value></value>
+            </transactionTimeliness>
+            <transactionAmounts>
+                <transactionShares>
+                    <value>25000</value>
+                </transactionShares>
+                <transactionPricePerShare>
+                    <value>1.54</value>
+                    <footnoteId id="F1"/>
+                </transactionPricePerShare>
+                <transactionAcquiredDisposedCode>
+                    <value>A</value>
+                </transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>238568</value>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>D</value>
+                </directOrIndirectOwnership>
+            </ownershipNature>
+        </nonDerivativeTransaction>
+    </nonDerivativeTable>
+
+    <footnotes>
+        <footnote id="F1">The price reported in Column 4 is a weighted average price. These shares were acquired in multiple transactions at prices ranging from $1.51 to $1.55, inclusive. The reporting person undertakes to provide to Agile Therapeutics, Inc., any security holder of Agile Therapeutics, Inc., or the staff of the Securities and Exchange Commission, upon request, full information regarding the number of shares sold at each separate price within the ranges set forth in this footnote.</footnote>
+    </footnotes>
+
+    <remarks>*This Amended Form 4 is being filed solely to correct the ''Date of Earliest Transaction Required to be Reported'', which was initially reported as 01/29/2019; the correct date is 03/25/2019, when the transaction occurred.</remarks>
+
+    <ownerSignature>
+        <signatureName>/s/ Scott M. Coiante, Attorney-in-Fact</signatureName>
+        <signatureDate>2019-04-01</signatureDate>
+    </ownerSignature>
+</ownershipDocument>
+</XML>
+</TEXT>
+</DOCUMENT>
+</SEC-DOCUMENT>

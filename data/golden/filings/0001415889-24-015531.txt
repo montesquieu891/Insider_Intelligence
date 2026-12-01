@@ -1,0 +1,213 @@
+<SEC-DOCUMENT>0001415889-24-015531.txt : 20240605
+<SEC-HEADER>0001415889-24-015531.hdr.sgml : 20240605
+<ACCEPTANCE-DATETIME>20240605143553
+ACCESSION NUMBER:		0001415889-24-015531
+CONFORMED SUBMISSION TYPE:	4/A
+PUBLIC DOCUMENT COUNT:		1
+CONFORMED PERIOD OF REPORT:	20240514
+FILED AS OF DATE:		20240605
+DATE AS OF CHANGE:		20240605
+
+REPORTING-OWNER:	
+
+	OWNER DATA:	
+		COMPANY CONFORMED NAME:			BII BIG Holdings LP
+		CENTRAL INDEX KEY:			0002013489
+		ORGANIZATION NAME:           	
+		STATE OF INCORPORATION:			E9
+		FISCAL YEAR END:			1231
+
+	FILING VALUES:
+		FORM TYPE:		4/A
+		SEC ACT:		1934 Act
+		SEC FILE NUMBER:	811-23863
+		FILM NUMBER:		241021670
+
+	BUSINESS ADDRESS:	
+		STREET 1:		C/O MAPLES CORPORATE SERVICES
+		STREET 2:		UGLAND HOUSE, SOUTH CHURCH STREET
+		CITY:			GRAND CAYMAN
+		STATE:			E9
+		ZIP:			KY1-1104
+		BUSINESS PHONE:		345 949 8066
+
+	MAIL ADDRESS:	
+		STREET 1:		C/O MAPLES CORPORATE SERVICES
+		STREET 2:		UGLAND HOUSE, SOUTH CHURCH STREET
+		CITY:			GRAND CAYMAN
+		STATE:			E9
+		ZIP:			KY1-1104
+
+ISSUER:		
+
+	COMPANY DATA:	
+		COMPANY CONFORMED NAME:			Brookfield Infrastructure Income Fund Inc.
+		CENTRAL INDEX KEY:			0001955857
+		ORGANIZATION NAME:           	
+		IRS NUMBER:				884336427
+		FISCAL YEAR END:			1231
+
+	BUSINESS ADDRESS:	
+		STREET 1:		225 LIBERTY STREET, 35TH FLOOR
+		CITY:			NEW YORK
+		STATE:			NY
+		ZIP:			10281
+		BUSINESS PHONE:		212-417-7000
+
+	MAIL ADDRESS:	
+		STREET 1:		225 LIBERTY STREET, 35TH FLOOR
+		CITY:			NEW YORK
+		STATE:			NY
+		ZIP:			10281
+
+	FORMER COMPANY:	
+		FORMER CONFORMED NAME:	Brookfield Infrastructure Income Fund, Inc.
+		DATE OF NAME CHANGE:	20221123
+</SEC-HEADER>
+<DOCUMENT>
+<TYPE>4/A
+<SEQUENCE>1
+<FILENAME>form4a-06052024_060649.xml
+<TEXT>
+<XML>
+<?xml version="1.0"?>
+<ownershipDocument>
+
+    <schemaVersion>X0508</schemaVersion>
+
+    <documentType>4/A</documentType>
+
+    <periodOfReport>2024-05-14</periodOfReport>
+
+    <dateOfOriginalSubmission>2024-05-16</dateOfOriginalSubmission>
+
+    <issuer>
+        <issuerCik>0001955857</issuerCik>
+        <issuerName>Brookfield Infrastructure Income Fund Inc.</issuerName>
+        <issuerTradingSymbol>BII</issuerTradingSymbol>
+    </issuer>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0002013489</rptOwnerCik>
+            <rptOwnerName>BII BIG Holdings LP</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>C/O MAPLES CORPORATE SERVICES</rptOwnerStreet1>
+            <rptOwnerStreet2>UGLAND HOUSE, SOUTH CHURCH STREET</rptOwnerStreet2>
+            <rptOwnerCity>GRAND CAYMAN</rptOwnerCity>
+            <rptOwnerState>E9</rptOwnerState>
+            <rptOwnerZipCode>KY1-1104</rptOwnerZipCode>
+            <rptOwnerStateDescription>CAYMAN ISLANDS</rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isDirector>false</isDirector>
+            <isOfficer>false</isOfficer>
+            <isTenPercentOwner>false</isTenPercentOwner>
+            <isOther>true</isOther>
+            <officerTitle></officerTitle>
+            <otherText>Affiliated Entity</otherText>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <aff10b5One>0</aff10b5One>
+
+    <nonDerivativeTable>
+        <nonDerivativeTransaction>
+            <securityTitle>
+                <value>Common Stock</value>
+            </securityTitle>
+            <transactionDate>
+                <value>2024-05-14</value>
+            </transactionDate>
+            <transactionCoding>
+                <transactionFormType>4</transactionFormType>
+                <transactionCode>P</transactionCode>
+                <equitySwapInvolved>0</equitySwapInvolved>
+            </transactionCoding>
+            <transactionAmounts>
+                <transactionShares>
+                    <value>5740922.47</value>
+                    <footnoteId id="F1"/>
+                </transactionShares>
+                <transactionPricePerShare>
+                    <value>10.19</value>
+                    <footnoteId id="F2"/>
+                </transactionPricePerShare>
+                <transactionAcquiredDisposedCode>
+                    <value>A</value>
+                </transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>8223544.12</value>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>D</value>
+                </directOrIndirectOwnership>
+                <natureOfOwnership>
+                    <value></value>
+                </natureOfOwnership>
+            </ownershipNature>
+        </nonDerivativeTransaction>
+        <nonDerivativeTransaction>
+            <securityTitle>
+                <value>Common Stock</value>
+            </securityTitle>
+            <transactionDate>
+                <value>2024-05-14</value>
+            </transactionDate>
+            <transactionCoding>
+                <transactionFormType>4</transactionFormType>
+                <transactionCode>P</transactionCode>
+                <equitySwapInvolved>0</equitySwapInvolved>
+            </transactionCoding>
+            <transactionAmounts>
+                <transactionShares>
+                    <value>5740922.47</value>
+                    <footnoteId id="F3"/>
+                </transactionShares>
+                <transactionPricePerShare>
+                    <value>10.19</value>
+                    <footnoteId id="F4"/>
+                </transactionPricePerShare>
+                <transactionAcquiredDisposedCode>
+                    <value>A</value>
+                </transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>13964466.5900</value>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>D</value>
+                </directOrIndirectOwnership>
+                <natureOfOwnership>
+                    <value></value>
+                </natureOfOwnership>
+            </ownershipNature>
+        </nonDerivativeTransaction>
+    </nonDerivativeTable>
+
+    <derivativeTable></derivativeTable>
+
+    <footnotes>
+        <footnote id="F1">The number of shares has been updated to reflect updated NAV data received subsequent to the filing date.</footnote>
+        <footnote id="F2">The price per share has been updated to reflect updated NAV data received subsequent to the filing date.</footnote>
+        <footnote id="F3">The number of shares has been updated to reflect updated NAV data received subsequent to the filing date.</footnote>
+        <footnote id="F4">The price per share has been updated to reflect updated NAV data received subsequent to the filing date.</footnote>
+    </footnotes>
+
+    <ownerSignature>
+        <signatureName>/s/ James Bodi, Director of Brookfield Infrastructure Manager Holdings Ltd., GP of BII BIG Holdings LP</signatureName>
+        <signatureDate>2024-06-05</signatureDate>
+    </ownerSignature>
+</ownershipDocument>
+</XML>
+</TEXT>
+</DOCUMENT>
+</SEC-DOCUMENT>

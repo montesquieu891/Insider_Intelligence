@@ -1,0 +1,160 @@
+<SEC-DOCUMENT>0001638397-24-000006.txt : 20240416
+<SEC-HEADER>0001638397-24-000006.hdr.sgml : 20240416
+<ACCEPTANCE-DATETIME>20240416162245
+ACCESSION NUMBER:		0001638397-24-000006
+CONFORMED SUBMISSION TYPE:	4
+PUBLIC DOCUMENT COUNT:		1
+CONFORMED PERIOD OF REPORT:	20240415
+FILED AS OF DATE:		20240416
+DATE AS OF CHANGE:		20240416
+
+REPORTING-OWNER:	
+
+	OWNER DATA:	
+		COMPANY CONFORMED NAME:			Hart Terry A
+		CENTRAL INDEX KEY:			0001292717
+		ORGANIZATION NAME:           	
+
+	FILING VALUES:
+		FORM TYPE:		4
+		SEC ACT:		1934 Act
+		SEC FILE NUMBER:	814-01363
+		FILM NUMBER:		24848091
+
+	MAIL ADDRESS:	
+		STREET 1:		1000 LOUISIANA STREET SUITE 5800
+		CITY:			HOUSTON
+		STATE:			TX
+		ZIP:			77002
+
+ISSUER:		
+
+	COMPANY DATA:	
+		COMPANY CONFORMED NAME:			Kayne Anderson BDC, Inc.
+		CENTRAL INDEX KEY:			0001747172
+		ORGANIZATION NAME:           	
+		IRS NUMBER:				830531326
+		STATE OF INCORPORATION:			DE
+		FISCAL YEAR END:			1231
+
+	BUSINESS ADDRESS:	
+		STREET 1:		717 TEXAS AVENUE
+		STREET 2:		22ND FLOOR
+		CITY:			HOUSTON
+		STATE:			TX
+		ZIP:			77002
+		BUSINESS PHONE:		713-493-2000
+
+	MAIL ADDRESS:	
+		STREET 1:		717 TEXAS AVENUE
+		STREET 2:		22ND FLOOR
+		CITY:			HOUSTON
+		STATE:			TX
+		ZIP:			77002
+
+	FORMER COMPANY:	
+		FORMER CONFORMED NAME:	Kayne Anderson BDC, LLC
+		DATE OF NAME CHANGE:	20180718
+</SEC-HEADER>
+<DOCUMENT>
+<TYPE>4
+<SEQUENCE>1
+<FILENAME>primary_doc.xml
+<DESCRIPTION>PRIMARY DOCUMENT
+<TEXT>
+<XML>
+<?xml version="1.0"?>
+<ownershipDocument>
+
+    <schemaVersion>X0508</schemaVersion>
+
+    <documentType>4</documentType>
+
+    <periodOfReport>2024-04-15</periodOfReport>
+
+    <notSubjectToSection16>0</notSubjectToSection16>
+
+    <issuer>
+        <issuerCik>0001747172</issuerCik>
+        <issuerName>Kayne Anderson BDC, Inc.</issuerName>
+        <issuerTradingSymbol>None</issuerTradingSymbol>
+    </issuer>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0001292717</rptOwnerCik>
+            <rptOwnerName>Hart Terry A</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>C/O KAYNE ANDERSON BDC, INC.</rptOwnerStreet1>
+            <rptOwnerStreet2>717 TEXAS AVENUE, 22ND FLOOR</rptOwnerStreet2>
+            <rptOwnerCity>HOUSTON</rptOwnerCity>
+            <rptOwnerState>TX</rptOwnerState>
+            <rptOwnerZipCode>77002</rptOwnerZipCode>
+            <rptOwnerStateDescription></rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isDirector>0</isDirector>
+            <isOfficer>1</isOfficer>
+            <isTenPercentOwner>0</isTenPercentOwner>
+            <isOther>0</isOther>
+            <officerTitle>CFO and Treasurer</officerTitle>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <aff10b5One>0</aff10b5One>
+
+    <nonDerivativeTable>
+        <nonDerivativeTransaction>
+            <securityTitle>
+                <value>Common Stock</value>
+            </securityTitle>
+            <transactionDate>
+                <value>2024-04-15</value>
+                <footnoteId id="F1"/>
+            </transactionDate>
+            <transactionCoding>
+                <transactionFormType>4</transactionFormType>
+                <transactionCode>P</transactionCode>
+                <equitySwapInvolved>0</equitySwapInvolved>
+            </transactionCoding>
+            <transactionTimeliness>
+                <value></value>
+            </transactionTimeliness>
+            <transactionAmounts>
+                <transactionShares>
+                    <value>3876.188</value>
+                </transactionShares>
+                <transactionPricePerShare>
+                    <value>16.63</value>
+                </transactionPricePerShare>
+                <transactionAcquiredDisposedCode>
+                    <value>A</value>
+                </transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>19052.429</value>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>D</value>
+                </directOrIndirectOwnership>
+            </ownershipNature>
+        </nonDerivativeTransaction>
+    </nonDerivativeTable>
+
+    <footnotes>
+        <footnote id="F1">The effective purchase date of these shares is April 2, 2024, however, the number of shares purchased was not known until the net asset value of the fund was finalized on April 15, 2024.</footnote>
+    </footnotes>
+
+    <ownerSignature>
+        <signatureName>/s/Terry A. Hart</signatureName>
+        <signatureDate>2024-04-16</signatureDate>
+    </ownerSignature>
+</ownershipDocument>
+</XML>
+</TEXT>
+</DOCUMENT>
+</SEC-DOCUMENT>

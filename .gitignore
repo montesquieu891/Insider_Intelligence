@@ -1,0 +1,34 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Data: raw SEC cache and derived tables are never versioned.
+# data/golden/ (real fixtures + ground truth JSON) IS versioned.
+data/raw/
+data/processed/
+*.parquet
+!data/golden/**
+
+# Python caches / builds
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

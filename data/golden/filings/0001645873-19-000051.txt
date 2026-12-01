@@ -1,0 +1,164 @@
+<SEC-DOCUMENT>0001645873-19-000051.txt : 20190530
+<SEC-HEADER>0001645873-19-000051.hdr.sgml : 20190530
+<ACCEPTANCE-DATETIME>20190530160918
+ACCESSION NUMBER:		0001645873-19-000051
+CONFORMED SUBMISSION TYPE:	4/A
+PUBLIC DOCUMENT COUNT:		1
+CONFORMED PERIOD OF REPORT:	20190425
+FILED AS OF DATE:		20190530
+DATE AS OF CHANGE:		20190530
+
+REPORTING-OWNER:	
+
+	OWNER DATA:	
+		COMPANY CONFORMED NAME:			NOLAN THOMAS  H JR
+		CENTRAL INDEX KEY:			0001255094
+
+	FILING VALUES:
+		FORM TYPE:		4/A
+		SEC ACT:		1934 Act
+		SEC FILE NUMBER:	000-55776
+		FILM NUMBER:		19866633
+
+	MAIL ADDRESS:	
+		STREET 1:		14631 NORTH SCOTTSDALE RD, SUITE 200
+		CITY:			SCOTTSDALE
+		STATE:			AZ
+		ZIP:			85254
+
+ISSUER:		
+
+	COMPANY DATA:	
+		COMPANY CONFORMED NAME:			RW HOLDINGS NNN REIT, INC.
+		CENTRAL INDEX KEY:			0001645873
+		STANDARD INDUSTRIAL CLASSIFICATION:	REAL ESTATE INVESTMENT TRUSTS [6798]
+		IRS NUMBER:				474156046
+		STATE OF INCORPORATION:			MD
+		FISCAL YEAR END:			1231
+
+	BUSINESS ADDRESS:	
+		STREET 1:		3090 BRISTOL STREET, SUITE 550
+		CITY:			COSTA MESA
+		STATE:			CA
+		ZIP:			92626
+		BUSINESS PHONE:		512-499-3626
+
+	MAIL ADDRESS:	
+		STREET 1:		3090 BRISTOL STREET, SUITE 550
+		CITY:			COSTA MESA
+		STATE:			CA
+		ZIP:			92626
+
+	FORMER COMPANY:	
+		FORMER CONFORMED NAME:	Rich Uncles NNN REIT, Inc.
+		DATE OF NAME CHANGE:	20151209
+
+	FORMER COMPANY:	
+		FORMER CONFORMED NAME:	Rich Uncles REIT, Inc.
+		DATE OF NAME CHANGE:	20150623
+
+	FORMER COMPANY:	
+		FORMER CONFORMED NAME:	Rich Uncles Reit, Inc.
+		DATE OF NAME CHANGE:	20150622
+</SEC-HEADER>
+<DOCUMENT>
+<TYPE>4/A
+<SEQUENCE>1
+<FILENAME>wf-form4a_155924694266156.xml
+<DESCRIPTION>FORM 4/A
+<TEXT>
+<XML>
+<?xml version="1.0"?>
+<ownershipDocument>
+
+    <schemaVersion>X0306</schemaVersion>
+
+    <documentType>4/A</documentType>
+
+    <periodOfReport>2019-04-25</periodOfReport>
+
+    <dateOfOriginalSubmission>2019-04-29</dateOfOriginalSubmission>
+
+    <notSubjectToSection16>0</notSubjectToSection16>
+
+    <issuer>
+        <issuerCik>0001645873</issuerCik>
+        <issuerName>RW HOLDINGS NNN REIT, INC.</issuerName>
+        <issuerTradingSymbol>NONE</issuerTradingSymbol>
+    </issuer>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0001255094</rptOwnerCik>
+            <rptOwnerName>NOLAN THOMAS  H JR</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>3090 BRISTOL ST STE 550</rptOwnerStreet1>
+            <rptOwnerStreet2></rptOwnerStreet2>
+            <rptOwnerCity>COSTA MESA</rptOwnerCity>
+            <rptOwnerState>CA</rptOwnerState>
+            <rptOwnerZipCode>92626-7317</rptOwnerZipCode>
+            <rptOwnerStateDescription></rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isDirector>1</isDirector>
+            <isOfficer>0</isOfficer>
+            <isTenPercentOwner>0</isTenPercentOwner>
+            <isOther>0</isOther>
+            <officerTitle></officerTitle>
+            <otherText></otherText>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <nonDerivativeTable>
+        <nonDerivativeTransaction>
+            <securityTitle>
+                <value>COMMON STOCK, CLASS C</value>
+            </securityTitle>
+            <transactionDate>
+                <value>2019-04-25</value>
+            </transactionDate>
+            <transactionCoding>
+                <transactionFormType>4</transactionFormType>
+                <transactionCode>P</transactionCode>
+                <equitySwapInvolved>0</equitySwapInvolved>
+            </transactionCoding>
+            <transactionAmounts>
+                <transactionShares>
+                    <value>3.2057</value>
+                </transactionShares>
+                <transactionPricePerShare>
+                    <value>10.16</value>
+                </transactionPricePerShare>
+                <transactionAcquiredDisposedCode>
+                    <value>A</value>
+                </transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>2481.2432</value>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>D</value>
+                </directOrIndirectOwnership>
+            </ownershipNature>
+        </nonDerivativeTransaction>
+    </nonDerivativeTable>
+
+    <derivativeTable></derivativeTable>
+
+    <footnotes></footnotes>
+
+    <remarks></remarks>
+
+    <ownerSignature>
+        <signatureName>Thomas H. Nolan, Jr.</signatureName>
+        <signatureDate>2019-05-30</signatureDate>
+    </ownerSignature>
+</ownershipDocument>
+</XML>
+</TEXT>
+</DOCUMENT>
+</SEC-DOCUMENT>

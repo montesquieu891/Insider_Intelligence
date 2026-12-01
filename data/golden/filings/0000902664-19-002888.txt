@@ -1,0 +1,181 @@
+<SEC-DOCUMENT>0000902664-19-002888.txt : 20190628
+<SEC-HEADER>0000902664-19-002888.hdr.sgml : 20190628
+<ACCEPTANCE-DATETIME>20190628160524
+ACCESSION NUMBER:		0000902664-19-002888
+CONFORMED SUBMISSION TYPE:	4
+PUBLIC DOCUMENT COUNT:		1
+CONFORMED PERIOD OF REPORT:	20190626
+FILED AS OF DATE:		20190628
+DATE AS OF CHANGE:		20190628
+
+REPORTING-OWNER:	
+
+	OWNER DATA:	
+		COMPANY CONFORMED NAME:			ELLIOTT ASSOCIATES, L.P.
+		CENTRAL INDEX KEY:			0000904495
+		STATE OF INCORPORATION:			DE
+		FISCAL YEAR END:			1231
+
+	FILING VALUES:
+		FORM TYPE:		4
+		SEC ACT:		1934 Act
+		SEC FILE NUMBER:	001-32720
+		FILM NUMBER:		19929259
+
+	BUSINESS ADDRESS:	
+		STREET 1:		40 WEST 57TH STREET
+		STREET 2:		30TH FLOOR
+		CITY:			NEW YORK
+		STATE:			NY
+		ZIP:			10019
+		BUSINESS PHONE:		2125062999
+
+	MAIL ADDRESS:	
+		STREET 1:		40 WEST 57TH STREET
+		STREET 2:		30TH FLOOR
+		CITY:			NEW YORK
+		STATE:			NY
+		ZIP:			10019
+
+	FORMER NAME:	
+		FORMER CONFORMED NAME:	ELLIOTT ASSOCIATES LP
+		DATE OF NAME CHANGE:	19930513
+
+ISSUER:		
+
+	COMPANY DATA:	
+		COMPANY CONFORMED NAME:			ROAN RESOURCES, INC.
+		CENTRAL INDEX KEY:			0001326428
+		STANDARD INDUSTRIAL CLASSIFICATION:	CRUDE PETROLEUM & NATURAL GAS [1311]
+		IRS NUMBER:				831984112
+		FISCAL YEAR END:			1231
+
+	BUSINESS ADDRESS:	
+		STREET 1:		14701 HERTZ QUAIL SPRINGS PKWY
+		CITY:			OKLAHOMA CITY
+		STATE:			OK
+		ZIP:			73134
+		BUSINESS PHONE:		405-896-8050
+
+	MAIL ADDRESS:	
+		STREET 1:		14701 HERTZ QUAIL SPRINGS PKWY
+		CITY:			OKLAHOMA CITY
+		STATE:			OK
+		ZIP:			73134
+
+	FORMER COMPANY:	
+		FORMER CONFORMED NAME:	LINN ENERGY, INC.
+		DATE OF NAME CHANGE:	20170228
+
+	FORMER COMPANY:	
+		FORMER CONFORMED NAME:	LINN ENERGY, LLC
+		DATE OF NAME CHANGE:	20060817
+
+	FORMER COMPANY:	
+		FORMER CONFORMED NAME:	Linn Energy, LLC
+		DATE OF NAME CHANGE:	20050506
+</SEC-HEADER>
+<DOCUMENT>
+<TYPE>4
+<SEQUENCE>1
+<FILENAME>ownership.xml
+<TEXT>
+<XML>
+<?xml version="1.0"?>
+<ownershipDocument>
+
+    <schemaVersion>X0306</schemaVersion>
+
+    <documentType>4</documentType>
+
+    <periodOfReport>2019-06-26</periodOfReport>
+
+    <notSubjectToSection16>0</notSubjectToSection16>
+
+    <issuer>
+        <issuerCik>0001326428</issuerCik>
+        <issuerName>ROAN RESOURCES, INC.</issuerName>
+        <issuerTradingSymbol>ROAN</issuerTradingSymbol>
+    </issuer>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0000904495</rptOwnerCik>
+            <rptOwnerName>ELLIOTT ASSOCIATES, L.P.</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>40 WEST 57TH STREET</rptOwnerStreet1>
+            <rptOwnerStreet2>30TH FLOOR</rptOwnerStreet2>
+            <rptOwnerCity>NEW YORK</rptOwnerCity>
+            <rptOwnerState>NY</rptOwnerState>
+            <rptOwnerZipCode>10019</rptOwnerZipCode>
+            <rptOwnerStateDescription></rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isDirector>0</isDirector>
+            <isOfficer>0</isOfficer>
+            <isTenPercentOwner>1</isTenPercentOwner>
+            <isOther>0</isOther>
+            <officerTitle></officerTitle>
+            <otherText></otherText>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <nonDerivativeTable>
+        <nonDerivativeTransaction>
+            <securityTitle>
+                <value>Class A Common Stock, par value $0.001 per share</value>
+            </securityTitle>
+            <transactionDate>
+                <value>2019-06-26</value>
+            </transactionDate>
+            <deemedExecutionDate></deemedExecutionDate>
+            <transactionCoding>
+                <transactionFormType>4</transactionFormType>
+                <transactionCode>P</transactionCode>
+                <equitySwapInvolved>0</equitySwapInvolved>
+            </transactionCoding>
+            <transactionTimeliness></transactionTimeliness>
+            <transactionAmounts>
+                <transactionShares>
+                    <value>170844</value>
+                </transactionShares>
+                <transactionPricePerShare>
+                    <value>0.001</value>
+                </transactionPricePerShare>
+                <transactionAcquiredDisposedCode>
+                    <value>A</value>
+                </transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>5225017</value>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>I</value>
+                </directOrIndirectOwnership>
+                <natureOfOwnership>
+                    <value>See footnotes</value>
+                    <footnoteId id="F1"/>
+                    <footnoteId id="F2"/>
+                </natureOfOwnership>
+            </ownershipNature>
+        </nonDerivativeTransaction>
+    </nonDerivativeTable>
+
+    <footnotes>
+        <footnote id="F1">This Form 4 is filed by Elliott Associates, L.P. (the &quot;Reporting Person&quot;). The Reporting Person may be deemed to be a member of a Section 13(d) group that collectively beneficially owns more than 10% of the Issuer's outstanding common stock. The Reporting Person disclaims beneficial ownership of the securities reported herein except to the extent of its pecuniary interest therein.</footnote>
+        <footnote id="F2">Securities are owned by The Liverpool Limited Partnership, a Bermuda limited partnership and a wholly-owned subsidiary of the Reporting Person.</footnote>
+    </footnotes>
+
+    <ownerSignature>
+        <signatureName>/s/ Elliot Greenberg, Vice President of Braxton Associates, Inc., as General Partner of Elliott Capital Advisors, L.P., as General Partner of Elliott Associates, L.P.</signatureName>
+        <signatureDate>2019-06-28</signatureDate>
+    </ownerSignature>
+</ownershipDocument>
+</XML>
+</TEXT>
+</DOCUMENT>
+</SEC-DOCUMENT>

@@ -1,0 +1,4 @@
+# Keep the frozen baseline byte-identical on every checkout (SHA-256 hashes in CLAUDE.md §2).
+* text=auto eol=lf
+# Golden Set filings are as-filed SEC documents: never touch their bytes.
+data/golden/filings/*.txt -text

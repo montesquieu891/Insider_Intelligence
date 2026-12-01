@@ -1,0 +1,148 @@
+<SEC-DOCUMENT>0001213900-19-011548.txt : 20190626
+<SEC-HEADER>0001213900-19-011548.hdr.sgml : 20190626
+<ACCEPTANCE-DATETIME>20190626172834
+ACCESSION NUMBER:		0001213900-19-011548
+CONFORMED SUBMISSION TYPE:	4
+PUBLIC DOCUMENT COUNT:		1
+CONFORMED PERIOD OF REPORT:	20190624
+FILED AS OF DATE:		20190626
+DATE AS OF CHANGE:		20190626
+
+REPORTING-OWNER:	
+
+	OWNER DATA:	
+		COMPANY CONFORMED NAME:			Herzog John E
+		CENTRAL INDEX KEY:			0001291393
+
+	FILING VALUES:
+		FORM TYPE:		4
+		SEC ACT:		1934 Act
+		SEC FILE NUMBER:	000-52994
+		FILM NUMBER:		19922444
+
+	MAIL ADDRESS:	
+		STREET 1:		C/O HERZOG & CO., INC.
+		STREET 2:		824 HARBOR ROAD
+		CITY:			SOUTHPORT
+		STATE:			CT
+		ZIP:			06890
+
+ISSUER:		
+
+	COMPANY DATA:	
+		COMPANY CONFORMED NAME:			OLB GROUP, INC.
+		CENTRAL INDEX KEY:			0001314196
+		STANDARD INDUSTRIAL CLASSIFICATION:	SERVICES-BUSINESS SERVICES, NEC [7389]
+		IRS NUMBER:				133712553
+		STATE OF INCORPORATION:			DE
+		FISCAL YEAR END:			1231
+
+	BUSINESS ADDRESS:	
+		STREET 1:		200 PARK AVENUE
+		STREET 2:		SUITE 1700
+		CITY:			NEW YORK
+		STATE:			NY
+		ZIP:			10166
+		BUSINESS PHONE:		212-278-0900
+
+	MAIL ADDRESS:	
+		STREET 1:		200 PARK AVENUE
+		STREET 2:		SUITE 1700
+		CITY:			NEW YORK
+		STATE:			NY
+		ZIP:			10166
+</SEC-HEADER>
+<DOCUMENT>
+<TYPE>4
+<SEQUENCE>1
+<FILENAME>ownership.xml
+<TEXT>
+<XML>
+<?xml version="1.0"?>
+<ownershipDocument>
+
+    <schemaVersion>X0306</schemaVersion>
+
+    <documentType>4</documentType>
+
+    <periodOfReport>2019-06-24</periodOfReport>
+
+    <notSubjectToSection16>0</notSubjectToSection16>
+
+    <issuer>
+        <issuerCik>0001314196</issuerCik>
+        <issuerName>OLB GROUP, INC.</issuerName>
+        <issuerTradingSymbol>OLBG</issuerTradingSymbol>
+    </issuer>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0001291393</rptOwnerCik>
+            <rptOwnerName>Herzog John E</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>C/O HERZOG &amp; CO., INC.</rptOwnerStreet1>
+            <rptOwnerStreet2>824 HARBOR ROAD</rptOwnerStreet2>
+            <rptOwnerCity>SOUTHPORT</rptOwnerCity>
+            <rptOwnerState>CT</rptOwnerState>
+            <rptOwnerZipCode>06890</rptOwnerZipCode>
+            <rptOwnerStateDescription></rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isDirector>0</isDirector>
+            <isOfficer>0</isOfficer>
+            <isTenPercentOwner>1</isTenPercentOwner>
+            <isOther>0</isOther>
+            <officerTitle></officerTitle>
+            <otherText></otherText>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <nonDerivativeTable>
+        <nonDerivativeTransaction>
+            <securityTitle>
+                <value>Common Stock</value>
+            </securityTitle>
+            <transactionDate>
+                <value>2019-06-24</value>
+            </transactionDate>
+            <deemedExecutionDate></deemedExecutionDate>
+            <transactionCoding>
+                <transactionFormType>4</transactionFormType>
+                <transactionCode>P</transactionCode>
+                <equitySwapInvolved>0</equitySwapInvolved>
+            </transactionCoding>
+            <transactionTimeliness></transactionTimeliness>
+            <transactionAmounts>
+                <transactionShares>
+                    <value>77500</value>
+                </transactionShares>
+                <transactionPricePerShare>
+                    <value>0.315</value>
+                </transactionPricePerShare>
+                <transactionAcquiredDisposedCode>
+                    <value>A</value>
+                </transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>16342900</value>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>D</value>
+                </directOrIndirectOwnership>
+            </ownershipNature>
+        </nonDerivativeTransaction>
+    </nonDerivativeTable>
+
+    <ownerSignature>
+        <signatureName>/s/ John E. Herzog</signatureName>
+        <signatureDate>2019-06-26</signatureDate>
+    </ownerSignature>
+</ownershipDocument>
+</XML>
+</TEXT>
+</DOCUMENT>
+</SEC-DOCUMENT>

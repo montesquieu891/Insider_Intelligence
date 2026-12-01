@@ -1,0 +1,158 @@
+<SEC-DOCUMENT>0001628280-24-014877.txt : 20240404
+<SEC-HEADER>0001628280-24-014877.hdr.sgml : 20240404
+<ACCEPTANCE-DATETIME>20240404160953
+ACCESSION NUMBER:		0001628280-24-014877
+CONFORMED SUBMISSION TYPE:	4
+PUBLIC DOCUMENT COUNT:		1
+CONFORMED PERIOD OF REPORT:	20200310
+FILED AS OF DATE:		20240404
+DATE AS OF CHANGE:		20240404
+
+REPORTING-OWNER:	
+
+	OWNER DATA:	
+		COMPANY CONFORMED NAME:			Donohoe Bryan Patrick
+		CENTRAL INDEX KEY:			0001796172
+		ORGANIZATION NAME:           	
+
+	FILING VALUES:
+		FORM TYPE:		4
+		SEC ACT:		1934 Act
+		SEC FILE NUMBER:	001-35517
+		FILM NUMBER:		24823236
+
+	MAIL ADDRESS:	
+		STREET 1:		C/O ARES COMMERCIAL REAL ESTATE CORP.
+		STREET 2:		245 PARK AVENUE, 42ND FLOOR
+		CITY:			NEW YORK
+		STATE:			NY
+		ZIP:			10167
+
+ISSUER:		
+
+	COMPANY DATA:	
+		COMPANY CONFORMED NAME:			Ares Commercial Real Estate Corp
+		CENTRAL INDEX KEY:			0001529377
+		STANDARD INDUSTRIAL CLASSIFICATION:	REAL ESTATE INVESTMENT TRUSTS [6798]
+		ORGANIZATION NAME:           	05 Real Estate & Construction
+		IRS NUMBER:				453148087
+		STATE OF INCORPORATION:			MD
+
+	BUSINESS ADDRESS:	
+		STREET 1:		245 PARK AVENUE
+		STREET 2:		42ND FLOOR
+		CITY:			NEW YORK
+		STATE:			NY
+		ZIP:			10167
+		BUSINESS PHONE:		212.515.3400
+
+	MAIL ADDRESS:	
+		STREET 1:		245 PARK AVENUE
+		STREET 2:		42ND FLOOR
+		CITY:			NEW YORK
+		STATE:			NY
+		ZIP:			10167
+</SEC-HEADER>
+<DOCUMENT>
+<TYPE>4
+<SEQUENCE>1
+<FILENAME>wk-form4_1712261380.xml
+<DESCRIPTION>FORM 4
+<TEXT>
+<XML>
+<?xml version="1.0"?>
+<ownershipDocument>
+
+    <schemaVersion>X0508</schemaVersion>
+
+    <documentType>4</documentType>
+
+    <periodOfReport>2020-03-10</periodOfReport>
+
+    <notSubjectToSection16>0</notSubjectToSection16>
+
+    <issuer>
+        <issuerCik>0001529377</issuerCik>
+        <issuerName>Ares Commercial Real Estate Corp</issuerName>
+        <issuerTradingSymbol>ACRE</issuerTradingSymbol>
+    </issuer>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0001796172</rptOwnerCik>
+            <rptOwnerName>Donohoe Bryan Patrick</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>C/O ARES COMMERCIAL REAL ESTATE CORP.</rptOwnerStreet1>
+            <rptOwnerStreet2>245 PARK AVENUE, 42ND FLOOR</rptOwnerStreet2>
+            <rptOwnerCity>NEW YORK</rptOwnerCity>
+            <rptOwnerState>NY</rptOwnerState>
+            <rptOwnerZipCode>10167</rptOwnerZipCode>
+            <rptOwnerStateDescription></rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isDirector>0</isDirector>
+            <isOfficer>1</isOfficer>
+            <isTenPercentOwner>0</isTenPercentOwner>
+            <isOther>0</isOther>
+            <officerTitle>Chief Executive Officer</officerTitle>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <aff10b5One>0</aff10b5One>
+
+    <nonDerivativeTable>
+        <nonDerivativeTransaction>
+            <securityTitle>
+                <value>Common Stock</value>
+            </securityTitle>
+            <transactionDate>
+                <value>2020-03-10</value>
+            </transactionDate>
+            <transactionCoding>
+                <transactionFormType>4</transactionFormType>
+                <transactionCode>P</transactionCode>
+                <equitySwapInvolved>0</equitySwapInvolved>
+            </transactionCoding>
+            <transactionAmounts>
+                <transactionShares>
+                    <value>3509</value>
+                </transactionShares>
+                <transactionPricePerShare>
+                    <value>14.325</value>
+                </transactionPricePerShare>
+                <transactionAcquiredDisposedCode>
+                    <value>A</value>
+                </transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>41259</value>
+                    <footnoteId id="F1"/>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>D</value>
+                </directOrIndirectOwnership>
+            </ownershipNature>
+        </nonDerivativeTransaction>
+    </nonDerivativeTable>
+
+    <derivativeTable></derivativeTable>
+
+    <footnotes>
+        <footnote id="F1">Reported amount reflects the amount held as of the date of the transaction which include 37,750 restricted stock units granted under the Ares Commercial Real Estate Corporation Amended and Restated 2012 Equity Incentive Plan. Each restricted stock unit represents the right to receive one share of the Issuer's common stock upon vesting. The restricted stock units vest in installments in accordance with the applicable restricted stock unit award agreement.</footnote>
+    </footnotes>
+
+    <remarks></remarks>
+
+    <ownerSignature>
+        <signatureName>/s/ Anton Feingold, by power of attorney</signatureName>
+        <signatureDate>2024-04-04</signatureDate>
+    </ownerSignature>
+</ownershipDocument>
+</XML>
+</TEXT>
+</DOCUMENT>
+</SEC-DOCUMENT>
