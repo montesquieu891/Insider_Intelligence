@@ -15,7 +15,9 @@ Este archivo define las reglas de gobierno, restricciones regulatorias y estánd
 
 ## 2. Fase Actual y Restricciones de Alcance (Anti-Overengineering)
 
-**Fase activa:** `Fase 3 (T3) — Security Master y Datos de Mercado (Opción A — USD 0)`.
+**Fase activa:** `Fase 4 (T4) — Motor Cuantitativo Point-in-Time`.
+
+*Fase 3 (T3) cerrada (2026-12-01, tag `t3-market-baseline`):* Security Master EDGAR, factores Kenneth French, precios `yfinance` cacheados y validación anti *ticker reuse* (`docs/t3a_security_master_smoke.md`, `docs/t3b_prices_smoke.md`, `docs/t3b_prices_full_audit.md`). En T4 los precios de `data/raw/prices/` sólo pueden usarse con datos estrictamente anteriores a la entrada para filtros *ex-ante* hasta que se habilite explícitamente el cálculo de retornos.
 
 *Fase 1 (T1) cerrada:* spike EDGAR (`docs/spike_01_report.md`), parser Form 4/4A + Golden Set de 32 filings (`docs/parser_01_audit.md`).
 
@@ -31,11 +33,14 @@ Este archivo define las reglas de gobierno, restricciones regulatorias y estánd
 **Enmienda 03a (2026-12-01, pre-T4, sin observar retornos):** registrada al final de `docs/03_preregistered_protocol.md` (§ "Enmienda 03a"). Agrega a la elegibilidad el filtro de acción común (`is_common_equity_title`), la exclusión de compras fuera de mercado (`off_market_price_flag`, ±15 % del rango nominal) y reemplaza la clasificación de §6.1 por `validate_prices.py` (guard de *ticker reuse* post-deslistado, cobertura mínima 0,50 y validación a nivel evento). Hash del protocolo con 03a:
   * `docs/03_preregistered_protocol.md` (+ 03a) — `8da8dce6d3d0b54051af5487212937d9c07fc579ddb52b9d457df54f44f152eb`
 
+**Enmienda 03b (2026-12-01, pre-T4, sin observar retornos):** § "Enmienda 03b" del protocolo. El guard post-deslistado sólo bloquea (`ticker_reuse_suspected`) con evidencia adicional: split posterior al corte, precios que no coinciden o ninguna fecha emparejada; si no, el flag queda informativo (OTC con precios coherentes, p. ej. `LMPX`). En T4, `off_market_price_flag` excluye filas antes de contar unidades y materialidad. Hash del protocolo con 03a + 03b:
+  * `docs/03_preregistered_protocol.md` (+ 03a + 03b) — `15ed14565b6a58b475873a44a64b999c4f333612a534ccc5dcfc50949c24eb8e`
+
 ### PROHIBIDO en la fase actual (no crear ni configurar hasta orden explícita):
 - NO crear bases de datos PostgreSQL, ORM, migraciones ni contenedores Docker.
 - NO crear dashboards, frontends ni APIs web (sin Streamlit, FastAPI ni React).
 - NO escribir modelos de Machine Learning, scores heurísticos compuestos ni backtesters.
-- Pre-registro cerrado: en T3 sólo se descargan precios con las fuentes de §5.1 y caché inmutable; NO se calculan retornos, alfas ni backtests hasta completar los controles de ticker reuse y atrición (§6 del protocolo), y NUNCA sobre el holdout.
+- Pre-registro cerrado (03 + 03a + 03b): en T4a el motor de eventos usa precios sólo para filtros *ex-ante* (datos estrictamente anteriores a `entry_date`); NO se calculan retornos futuros, retornos anormales, CARs, CTPR ni backtests hasta orden explícita, y NUNCA sobre el holdout.
 - NO crear carpetas vacías especulativas ni paquetes sin uso inmediato.
 
 ---
@@ -64,7 +69,9 @@ insider-intelligence/
 │       ├── edgar/         # Cliente Fair Access, cache y descarga
 │       ├── parsers/       # Parser Form 4 / 4A y extractor SGML
 │       ├── quality/       # Validaciones, Golden Set y reportes de anomalías
-│       └── lakehouse/     # Descubrimiento (DERA índice), ingesta Parquet y auditoría descriptiva
+│       ├── lakehouse/     # Descubrimiento (DERA índice), ingesta Parquet y auditoría descriptiva
+│       ├── market/        # T3: factores Kenneth French, Security Master EDGAR, precios y validación
+│       └── quant/         # T4: motor de eventos point-in-time, universo ex-ante, auditoría de deslistados
 └── tests/
 
 ```

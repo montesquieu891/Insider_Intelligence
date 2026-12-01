@@ -399,9 +399,28 @@ def test_post_delisting_activity_flags_reused_ticker_rpt_like() -> None:
     assert not vp.post_delisting_activity(ted, True, [date(2024, 1, 31)], [date(2024, 2, 1)])
     assert not vp.post_delisting_activity(ted, False, [date(2026, 1, 1)], [])  # not terminal
     assert not vp.post_delisting_activity(None, True, [date(2026, 1, 1)], [])
-    # the guard wins over an apparently perfect price match
+    # 03b: with a split after the cutoff the guard wins over an apparently perfect match
     perfect = vp.IssuerCheck(10, 10, 1.0, 0.01)
-    assert vp.classify(True, perfect, True, post_delisting=True) == "ticker_reuse_suspected"
+    assert vp.classify(True, perfect, True, post_delisting=True,
+                       post_split=True) == "ticker_reuse_suspected"
+
+
+def test_03b_otc_continuation_with_matching_prices_is_not_reuse() -> None:
+    # LMPX-like: quotes after the terminal event, no later split, prices match -> verified
+    perfect = vp.IssuerCheck(10, 10, 1.0, 0.058)
+    assert vp.classify(True, perfect, True, post_delisting=True) == "verified_match"
+    # (b) prices do not match -> reuse even when the regular rule would say mismatch
+    off = vp.IssuerCheck(10, 10, 0.70, 0.12)
+    assert vp.classify(True, off, True, post_delisting=True) == "ticker_reuse_suspected"
+    assert vp.classify(True, off, True) == "split_or_minor_mismatch"
+    # (c) no matched date (BHVN-like: series only after the spin-off) -> reuse
+    none = vp.IssuerCheck(4, 0, None, None)
+    assert vp.classify(True, none, True, post_delisting=True) == "ticker_reuse_suspected"
+    assert vp.classify(True, none, True) == "missing_dates_partial"
+    ted = date(2022, 8, 22)
+    assert vp.post_delisting_split(ted, True, [date(2025, 1, 2)])
+    assert not vp.post_delisting_split(ted, True, [date(2022, 9, 1)])  # within the 30 days
+    assert not vp.post_delisting_split(ted, False, [date(2025, 1, 2)])
 
 
 def test_reuse_guard_end_to_end(tmp_path) -> None:

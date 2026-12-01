@@ -28,8 +28,12 @@ Status per issuer (exactly one, evaluated in this order; Amendment 03a):
   no_price_data_delisted   no usable series and is_terminal_delisted (or no current exchange +
                            Form 25/15)
   no_price_data_other      no usable series otherwise (empty, error or not attempted)
-  ticker_reuse_suspected   post_delisting_activity_flag: issuer is terminally delisted and the
-                           ticker shows quotes or splits after terminal_event_date + 30 days
+  ticker_reuse_suspected   post_delisting_activity_flag (terminally delisted, quotes or splits
+                           after terminal_event_date + 30 days) AND, Amendment 03b, at least one
+                           of: (a) a split after that cutoff, (b) prices do not match
+                           (pct_in_range < 0.80 or median_rel_error > 0.10), (c) no matched
+                           date. Otherwise the flag stays informative (OTC continuation such
+                           as LMPX keeps its regular status).
   missing_dates_partial    series matches none of the common-equity L5 dates, or it would be
                            verified_match with pct_tx_dates_covered < 0.50
   verified_match           (pct_in_range >= 0.80 or median_rel_error <= 0.10) and coverage >= 0.50
@@ -145,11 +149,29 @@ class IssuerCheck:
         return (self.n_tx_checked / base) if base else None
 
 
+def post_delisting_split(terminal_event_date: date | None, is_terminal: bool | None,
+                         split_dates: Iterable[date]) -> bool:
+    """03b condition (a): a split strictly after terminal_event_date + 30 days."""
+    if not is_terminal or terminal_event_date is None:
+        return False
+    cutoff = terminal_event_date + timedelta(days=POST_DELISTING_GRACE_DAYS)
+    return any(d > cutoff for d in split_dates)
+
+
+def post_delisting_blocks(check: IssuerCheck | None, post_split: bool) -> bool:
+    """03b: post-delisting activity means reuse only with (a) a later split, (b) prices that do
+    not match, or (c) no matched date."""
+    if post_split or check is None or check.n_tx_checked == 0:
+        return True
+    pct, err = check.pct_in_range or 0.0, check.median_rel_error
+    return pct < VERIFIED_PCT or err is None or err > VERIFIED_ERR
+
+
 def classify(has_series: bool, check: IssuerCheck | None, delisted: bool,
-             post_delisting: bool = False) -> str:
+             post_delisting: bool = False, post_split: bool = False) -> str:
     if not has_series:
         return "no_price_data_delisted" if delisted else "no_price_data_other"
-    if post_delisting:
+    if post_delisting and post_delisting_blocks(check, post_split):
         return "ticker_reuse_suspected"
     if check is None or check.n_tx_checked == 0:
         return "missing_dates_partial"
@@ -254,14 +276,15 @@ def validate_issuer(cik: str, mrow: dict[str, Any], txs: Sequence[tuple[Any, ...
     has_series = st.get("status") == "ok" and pp.is_file()
     check, tx_rows, prices = None, [], None
     splits = [(date.fromisoformat(d), float(r)) for d, r in st.get("splits_all") or []]
-    post_delisting = False
+    post_delisting = post_split = False
     if has_series:
         prices = reconstruct_nominal(pl.read_parquet(pp).sort("date"), splits)
         check, tx_rows = check_transactions(prices, txs)
-        post_delisting = post_delisting_activity(
-            mrow.get("terminal_event_date"), mrow.get("is_terminal_delisted"),
-            prices["date"].to_list(), [d for d, _ in splits])
-    status = classify(has_series, check, delisted, post_delisting)
+        ted, term = mrow.get("terminal_event_date"), mrow.get("is_terminal_delisted")
+        post_delisting = post_delisting_activity(ted, term, prices["date"].to_list(),
+                                                 [d for d, _ in splits])
+        post_split = post_delisting_split(ted, term, [d for d, _ in splits])
+    status = classify(has_series, check, delisted, post_delisting, post_split)
     summary = {
         "issuer_cik": cik, "validation_status": status,
         "fetch_status": st.get("status", "not_attempted"), "ticker_used": st.get("ticker_used"),

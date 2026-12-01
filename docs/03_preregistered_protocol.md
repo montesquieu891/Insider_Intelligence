@@ -301,3 +301,38 @@ Cada emisor recibe exactamente un `validation_status` (`src/insider_intel/market
   - Es BDC si tiene un N-54A presentado antes de τ sin un N-54C posterior a ese N-54A y también anterior a τ. El N-54C **retira** la elección de BDC.
   - Fondo cerrado a τ: tiene algún formulario de fondo activo (N-2, N-2/A, N-CSR, N-CSRS, N-PORT, 497) presentado en los **15 meses** previos a τ.
   - En todos los casos se suma `811-`/`814-` en el Form 4.
+
+---
+
+## Enmienda 03b (Pre-T4, sin observar retornos)
+
+**Fecha:** 2026-12-01.
+
+**Origen:** auditoría del backfill completo (`docs/t3b_prices_full_audit.md` §4–§5). Para fijar estas reglas sólo se compararon niveles de precio del Form 4 contra el mercado; no se calculó ningún retorno ni se usó ningún evento del holdout.
+
+**Alcance:** modifica 03a.3 (paso 2) y precisa el orden de aplicación de 03a.2. Todo lo demás queda sin cambios.
+
+### 03b.1 Guard post-deslistado condicionado
+
+Ahora el guard exige dos condiciones simultáneas:
+
+1. **Actividad post-deslistado:** `post_delisting_activity_flag = True`, es decir, `is_terminal_delisted = True` y la serie o el historial de splits del ticker tienen fechas posteriores a `terminal_event_date + 30` días.
+2. **Al menos una evidencia adicional:**
+   - (a) hay un **split** de Yahoo con fecha posterior a `terminal_event_date + 30` días (RPT Realty: split de 2025 de otra compañía);
+   - (b) los precios **no coinciden**: `pct_in_range < 0,80` **o** `median_rel_error > 0,10`;
+   - (c) **ninguna** fecha de compra emparejó con la serie (Biohaven: la serie empieza con el spin-off de otro CIK).
+
+Si se cumplen las dos, el emisor es `ticker_reuse_suspected`. Si sólo se cumple la primera, el flag queda **informativo** y el emisor sigue la clasificación regular de 03a.3 (pasos 3–6). Así, las empresas que siguieron cotizando en OTC con precios coherentes, como LMP Automotive (`LMPX`), quedan como `verified_match` con `post_delisting_activity_flag = True`.
+
+**Efecto sobre el universo L5:**
+- 25 emisores pasan de `ticker_reuse_suspected` a `verified_match`.
+- `ticker_reuse_suspected` baja de 131 a 106; `verified_match` sube de 2.170 a 2.195.
+- De los 61 emisores con actividad post-deslistado, 36 siguen bloqueados.
+- Siguen bloqueados RPT, BHVN, DCOM y CTM (Castellum, por error de precio); CRC y GPOR siguen en `missing_dates_partial`.
+
+### 03b.2 Orden de aplicación de `off_market_price_flag` en T4
+
+En el motor de eventos de T4, las filas con `off_market_price_flag = True` se excluyen **antes** de identificar unidades económicas, calcular volúmenes y materialidad, evaluar `all_buyers_identical_price` y determinar el gatillo τ:
+
+- Incluye errores de carga del Form 4: Castellum (`CTM`) reporta un precio de 10.499 contra ~0,7 de mercado.
+- Una fila sin día de mercado emparejado (flag nulo) no se excluye por esta regla.
