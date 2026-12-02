@@ -161,6 +161,25 @@ def test_export_is_deterministic_and_safe(synced: dict[str, Any], tmp_path: Path
         export_static.export(synced["serving"], bad_web, tmp_path / "d3")
 
 
+def test_export_keeps_vercel_link_and_replaces_the_rest(synced: dict[str, Any],  # noqa: F811
+                                                       tmp_path: Path) -> None:
+    out = tmp_path / "dist"
+    (out / ".vercel").mkdir(parents=True)  # what `vercel link --cwd dist` leaves behind
+    (out / ".vercel" / "project.json").write_text('{"projectId":"prj_x","orgId":"team_y"}',
+                                                  encoding="utf-8")
+    (out / ".env.local").write_text("VERCEL_OIDC_TOKEN=abc", encoding="utf-8")
+    (out / ".gitignore").write_text(".vercel", encoding="utf-8")
+    rep = export_static.export(synced["serving"], DEFAULT_WEB_DIR, out, now=NOW)
+    assert (out / ".vercel" / "project.json").is_file()  # link kept
+    assert not (out / ".env.local").exists() and not (out / ".gitignore").exists()
+    assert (out / "index.html").is_file() and (out / export_static.EXPORT_MARKER).is_file()
+    assert rep.n_files == len([p for p in out.rglob("*")
+                               if p.is_file() and ".vercel" not in p.parts])
+    rep2 = export_static.export(synced["serving"], DEFAULT_WEB_DIR, out, now=NOW)
+    assert rep2.n_files == rep.n_files and (out / ".vercel" / "project.json").is_file()
+    assert not (tmp_path / "dist.tmp-export").exists()
+
+
 def test_export_cli_reports_files_and_size(synced: dict[str, Any], tmp_path: Path,  # noqa: F811
                                            capsys: pytest.CaptureFixture[str]) -> None:
     out = tmp_path / "dist"

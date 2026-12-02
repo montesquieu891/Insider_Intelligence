@@ -18,6 +18,8 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+# T7 static export staging dir (dist.tmp-export/)
+*.tmp-export/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/

@@ -17,6 +17,7 @@ Output (``dist/`` is git-ignored and rebuilt from scratch on every run):
     data/manifest.json         export metadata + the CIK lists (the SPA checks them first, so an
                                unknown CIK shows the empty state without a 404 in the console)
     vercel.json                cache + basic security headers
+    (.vercel/ from a local ``vercel link --cwd dist`` is preserved across exports)
 
 No network: it reads only ``--serving-dir`` and ``--web-dir``. The payloads come from the same
 builders as ``insider_intel.api.app`` and are encoded like FastAPI does (pydantic JSON mode +
@@ -60,6 +61,10 @@ log = logging.getLogger(__name__)
 
 STATIC_MODE_META = '<meta name="insider-data-mode" content="static">'
 EXPORT_MARKER = ".insider-intel-export"
+# Local `vercel link --cwd dist` state: kept across exports (never generated, never deployed).
+PRESERVED = frozenset({".vercel"})
+# What `vercel link` leaves in a fresh dist/ (accepted as "ours" even without the marker).
+VERCEL_LINK_FILES = frozenset({".vercel", ".env.local", ".gitignore"})
 SCHEMA_VERSION = 1
 CIK_RE = re.compile(r"^\d{10}$")
 # web/index.html (served by FastAPI) -> dist/index.html (served from any static root)
@@ -157,7 +162,8 @@ def _check_out_dir(out_dir: Path, inputs: Sequence[Path], project_root: Path) ->
     if out_dir.exists():
         if not out_dir.is_dir():
             raise ExportError(f"--out-dir {out_dir} exists and is not a directory")
-        if any(out_dir.iterdir()) and not (out_dir / EXPORT_MARKER).is_file():
+        names = {p.name for p in out_dir.iterdir()}
+        if names and not (out_dir / EXPORT_MARKER).is_file() and not names <= VERCEL_LINK_FILES:
             raise ExportError(f"--out-dir {out_dir} is not empty and was not created by this "
                               "exporter; refusing to delete it")
 
@@ -176,7 +182,7 @@ def export(serving_dir: Path, web_dir: Path, out_dir: Path,
     meta, t = store.meta, store.tables
     index_html = static_index((web_dir / "index.html").read_text(encoding="utf-8"))
 
-    # Build next to the target, then swap: a failed export never leaves a half-written dist/.
+    # Build next to the target first: a failed export never leaves a half-written dist/.
     tmp = out_dir.with_name(out_dir.name + ".tmp-export")
     if tmp.exists():
         shutil.rmtree(tmp)
@@ -217,10 +223,20 @@ def export(serving_dir: Path, web_dir: Path, out_dir: Path,
     }))
     _write(tmp / "vercel.json", json.dumps(VERCEL_CONFIG, indent=2) + "\n")
 
+    # Replace dist/ by copy, not by renaming the folder: a directory rename right after a
+    # delete is unreliable on Windows/OneDrive (sync clients and indexers hold handles).
     if out_dir.exists():
-        shutil.rmtree(out_dir)
-    tmp.rename(out_dir)
-    files = [p for p in out_dir.rglob("*") if p.is_file()]
+        for child in out_dir.iterdir():
+            if child.name in PRESERVED:
+                continue
+            if child.is_dir() and not child.is_symlink():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
+    shutil.copytree(tmp, out_dir, dirs_exist_ok=True)
+    shutil.rmtree(tmp)
+    files = [p for p in out_dir.rglob("*")
+             if p.is_file() and p.relative_to(out_dir).parts[0] not in PRESERVED]
     return ExportReport(out_dir=out_dir, n_files=len(files),
                         total_bytes=sum(p.stat().st_size for p in files),
                         n_companies=len(issuer_ciks), n_insiders=len(owner_ciks),

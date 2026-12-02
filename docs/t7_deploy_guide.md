@@ -25,7 +25,7 @@ Sin este secret el job falla en el paso **Check SEC_USER_AGENT** antes de emitir
    ```powershell
    Get-Content dist\.vercel\project.json
    ```
-   `orgId` → `VERCEL_ORG_ID`, `projectId` → `VERCEL_PROJECT_ID` (también en *Project Settings › General*). `dist/` está ignorado por Git y se regenera en cada export, así que ese `.vercel/` nunca se commitea.
+   `orgId` → `VERCEL_ORG_ID`, `projectId` → `VERCEL_PROJECT_ID` (también en *Project Settings › General*). `dist/` está ignorado por Git, así que ese `.vercel/` nunca se commitea; cada export regenera `dist/` pero conserva `dist/.vercel/` (y borra el `.env.local` que deja `vercel link`, que no hace falta para desplegar).
 3. **`VERCEL_TOKEN`**: *Account Settings › Tokens › Create Token* (scope: tu cuenta o team; expiración a elección).
 4. Cargá los tres como *repository secrets* en GitHub.
 5. Plan Hobby de Vercel: gratis para uso personal/no comercial; ~3 deploys por día hábil quedan muy por debajo del límite diario.
