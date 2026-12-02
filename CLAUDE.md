@@ -15,7 +15,16 @@ Este archivo define las reglas de gobierno, restricciones regulatorias y estánd
 
 ## 2. Fase Actual y Restricciones de Alcance (Anti-Overengineering)
 
-**Fase activa:** `Fase 6 (T6) — MVP Web completado` (tag anotado `t6-mvp-v1`). Sin nuevo alcance hasta orden explícita.
+**Fase activa:** `Fase 7 (T7) — Deploy Automatizado y Alertas`. Sin nuevo alcance hasta orden explícita.
+
+*Fase 7 (T7) — Deploy automatizado y alertas (2026-12-02, USD 0/mes; guía operativa en `docs/t7_deploy_guide.md`):*
+- `live/export_static.py` (100 % offline): `python -m insider_intel.live.export_static --serving-dir data/live/serving --web-dir web --out-dir dist` genera un sitio estático autocontenido: `index.html` con `<meta name="insider-data-mode" content="static">` y assets relativos (`static/`), `data/health.json`, `funnel.json`, `clusters.json` (todos los tiers), `singles.json`, `companies/{cik}.json`, `insiders/{cik}.json`, `manifest.json` (listas de CIK) y `vercel.json` (no-cache en `/`, `/index.html`, `/data/**`; `max-age=300` en `/static/**`; `nosniff`, `no-referrer`, `DENY`). Los payloads salen de los mismos builders de `api/app.py` (`health_payload`, `funnel_payload`, `company_payload`, `insider_payload`) serializados como FastAPI (pydantic JSON mode): un solo contrato.
+- `web/app.js`: capa de datos dual (`api` con FastAPI en local / `static` si existe el meta de `dist/`). En modo estático replica en el navegador `_cluster_filters`, `_search`, `_days`, `_sorted` y la paginación; un CIK ausente del `manifest.json` muestra el estado vacío sin pedir el archivo (0 errores 404 en consola).
+- `live/alerts.py` (opt-in): sólo `primary_cluster` (`--exclude-fpi` opcional), deduplicado en `data/live/state/sent_alerts.json` por `cluster_id` **y** `issuer_cik:trigger_accession`, más ventana de frescura `--max-age-hours` (36 h) sobre `trigger_acceptance_utc`. Canales por entorno: `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`, `ALERT_WEBHOOK_URL` (https), `PUBLIC_APP_URL`; un canal se marca enviado sólo con HTTP 2xx; sin canales → `No alert channels configured; skipping delivery` y exit 0; `--dry-run` no toca el estado. Nunca loguea tokens ni URLs de webhook.
+- `.github/workflows/live_sync_deploy.yml`: `workflow_dispatch` (`days`, `send_alerts`) + cron hábil `45 12`/`45 13` UTC (08:45 ET pre-market, EDT/EST) y `30 2 * * 2-6` (post-cierre); `concurrency` sin cancelación; caché de `data/live/{raw,indexes,submissions,state}` con restore por prefijo y save `always()`; `SEC_USER_AGENT` obligatorio; sync → export → deploy Vercel (sólo si existen `VERCEL_TOKEN`/`VERCEL_ORG_ID`/`VERCEL_PROJECT_ID`; si no, `dist/` como artifact) → alertas.
+- `data/live/` y `dist/` nunca se versionan; cero secrets en el repo.
+
+*Fase 6 (T6) cerrada (tag anotado `t6-mvp-v1`; rediseño editorial `8bf2297`).*
 
 *Fase 6 (T6) — MVP Web (2026-12-02):* SPA sin build (`web/index.html`, `web/styles.css`, `web/app.js` como ES module, sin frameworks ni dependencias JS) servida por la misma FastAPI: `GET /` → `web/index.html` y `/static/*` → `web/` (override `INSIDER_INTEL_WEB_DIR`). La SPA sólo consume `/health` y `/api/*` (base configurable en `<meta name="api-base">`), así que puede desacoplarse a otro host (p. ej. Vercel) sin tocar la API. Vistas por hash: `#/radar` (4 niveles + filtros `q`, `c_level_only`, `exclude_fpi`, `min_usd`), `#/company/{issuer_cik}` (dossier: clusters, compras limpias L5 y ruido filtrado con `exclusion_reasons` + evidencia literal), `#/insider/{owner_cik}` y `#/funnel` (embudo en barras CSS + nota metodológica honesta). Todo texto de EDGAR se escapa; sólo se enlaza a `www.sec.gov` / `data.sec.gov`. Levantar: `uvicorn insider_intel.api.app:app --port 8000` → `http://localhost:8000`.
 
@@ -64,7 +73,7 @@ Este archivo define las reglas de gobierno, restricciones regulatorias y estánd
 
 ### PROHIBIDO en la fase actual (no crear ni configurar hasta orden explícita):
 - NO crear bases de datos PostgreSQL, ORM, migraciones ni contenedores Docker.
-- NO crear dashboards ni frontends adicionales (sin Streamlit ni React). **Excepción T5 (orden del 2026-12-02):** una API REST mínima de **sólo lectura** en FastAPI (`src/insider_intel/api/app.py`) que sirve las tablas de `data/live/serving/`; sin escritura, sin autenticación de usuarios y sin base de datos. **Excepción T6 (orden del 2026-12-02):** el MVP web estático de `web/` (HTML + CSS + JS ES modules, sin build ni dependencias), servido por esa misma API; sin scores, sin precios de mercado y sin promesas de rendimiento.
+- NO crear dashboards ni frontends adicionales (sin Streamlit ni React). **Excepción T5 (orden del 2026-12-02):** una API REST mínima de **sólo lectura** en FastAPI (`src/insider_intel/api/app.py`) que sirve las tablas de `data/live/serving/`; sin escritura, sin autenticación de usuarios y sin base de datos. **Excepción T6 (orden del 2026-12-02):** el MVP web estático de `web/` (HTML + CSS + JS ES modules, sin build ni dependencias), servido por esa misma API; sin scores, sin precios de mercado y sin promesas de rendimiento. **Excepción T7 (orden del 2026-12-02):** exportación estática de esa misma SPA + datos (`dist/`, Vercel), workflow de GitHub Actions y alertas opt-in de clusters primarios (Telegram / webhook); sin servidor propio, sin base de datos y sin scores.
 - NO escribir modelos de Machine Learning, scores heurísticos compuestos ni backtesters (la API de T5 tampoco expone scores: sólo niveles por reglas transparentes).
 - Pre-registro cerrado (03 + 03a + 03b + 03c): en T4a el motor de eventos usa precios sólo para filtros *ex-ante*. T4b (orden explícita del 2026-12-01) habilita retornos, BHAR y CTPR **sólo** sobre eventos in-sample con datos de mercado < 2023-01-01: el piloto congelado 2019 + 2022 (`python -m insider_intel.quant.evaluate`) y, por orden del 2026-12-02 y la Enmienda 03d, la serie contigua 2016–2022 (`--quarters 2016q1 … 2022q4 --events-dir data/processed/quant/is_2016_2022`); NUNCA sobre el holdout, sin ajustar umbrales tras ver resultados y sin modelos de ML.
 - NO crear carpetas vacías especulativas ni paquetes sin uso inmediato.
@@ -79,7 +88,8 @@ Este archivo define las reglas de gobierno, restricciones regulatorias y estánd
 - **Datos analíticos:** `duckdb`, `polars` (o `pyarrow`) sobre archivos `Parquet` locales.
 - **Testing y calidad:** `pytest`, `ruff`.
 - **Capa de servicio (T5):** `fastapi` + `uvicorn` (API de sólo lectura sobre Parquet de `data/live/serving/`).
-- **Interfaz web (T6):** HTML semántico + CSS + JavaScript ES modules en `web/`, servidos por FastAPI (`/` y `/static`); sin bundler, sin framework y sin CDN.
+- **Interfaz web (T6):** HTML semántico + CSS + JavaScript ES modules en `web/`, servidos por FastAPI (`/` y `/static`); sin bundler, sin framework y sin CDN de terceros.
+- **Deploy (T7):** sitio estático en Vercel (`dist/`, generado por `live/export_static.py`), GitHub Actions como scheduler (`.github/workflows/live_sync_deploy.yml`) y `httpx` para las alertas; sin dependencias nuevas.
 
 ### Estructura de repositorio permitida
 ```text
@@ -87,11 +97,12 @@ insider-intelligence/
 ├── CLAUDE.md
 ├── pyproject.toml
 ├── .env.example
-├── docs/                  # Especificaciones, pre-registro y auditorías
+├── .github/workflows/     # T7: live_sync_deploy.yml (sync -> export -> Vercel -> alertas)
+├── docs/                  # Especificaciones, pre-registro, auditorías y guía de deploy T7
 ├── data/                  # Ignorado por Git (excepto data/golden/)
 │   ├── raw/               # Cache inmutable de archivos SEC (.txt, .xml, .zip)
 │   ├── processed/         # Tablas Parquet particionadas (investigación)
-│   ├── live/              # T5: EDGAR actual aislado (índices, filings, submissions, serving/)
+│   ├── live/              # T5: EDGAR actual aislado (índices, filings, submissions, serving/, state/ de alertas T7)
 │   └── golden/            # Fixtures XML reales + JSON de ground truth versionados
 ├── src/
 │   └── insider_intel/
@@ -101,7 +112,7 @@ insider-intelligence/
 │       ├── lakehouse/     # Descubrimiento (DERA índice), ingesta Parquet y auditoría descriptiva
 │       ├── market/        # T3: factores Kenneth French, Security Master EDGAR, precios y validación
 │       ├── quant/         # T4: motor de eventos point-in-time, universo ex-ante, auditoría de deslistados
-│       ├── live/          # T5: monitor incremental EDGAR (daily-index + Atom) -> data/live/serving/
+│       ├── live/          # T5: monitor incremental EDGAR -> data/live/serving/; T7: export_static.py, alerts.py
 │       └── api/           # T5: API REST de sólo lectura (FastAPI) sobre data/live/serving/ (+ sirve web/)
 ├── web/                   # T6: SPA estática del MVP (index.html, styles.css, app.js)
 └── tests/

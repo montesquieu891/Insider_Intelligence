@@ -12,6 +12,9 @@ Design:
 - T6: ``GET /`` serves ``web/index.html`` and ``/static`` serves ``web/`` (override with
   ``INSIDER_INTEL_WEB_DIR``). The SPA only calls the ``/api/*`` and ``/health`` routes, so it can
   be moved to another host (e.g. Vercel) without touching the API.
+- T7: the payload builders (``health_payload``, ``funnel_payload``, ``company_payload``,
+  ``insider_payload``) are module-level so ``insider_intel.live.export_static`` can write the
+  same JSON contracts as static files for a CDN (Vercel) without running this server.
 - CORS for local development and Vercel previews (``INSIDER_INTEL_CORS_ORIGINS`` adds origins,
   comma-separated).
 """
@@ -126,6 +129,82 @@ def _sorted(df: pl.DataFrame, sort: str, order: str) -> pl.DataFrame:
     return df.sort([sort, "cluster_id"], descending=[order == "desc", False], nulls_last=True)
 
 
+# ---- Payload builders: shared by the endpoints and the T7 static exporter ----------------
+# (``insider_intel.live.export_static`` writes these exact payloads to JSON files, so the static
+# site and the API can never drift apart.)
+
+
+def health_payload(meta: dict[str, Any], now: datetime | None = None) -> dict[str, Any]:
+    synced = datetime.fromisoformat(meta["synced_at_utc"])
+    age_h = ((now or datetime.now(UTC)) - synced).total_seconds() / 3600
+    c = meta["counts"]
+    return {
+        "status": "stale" if age_h > STALE_AFTER_HOURS else "ok",
+        "last_sync_utc": meta["synced_at_utc"], "last_sync_et": meta["synced_at_et"],
+        "age_hours": round(age_h, 2), "duration_seconds": meta.get("duration_seconds"),
+        "window": meta["window"],
+        "daily_index": meta["daily_index"], "intraday_atom": meta["intraday_atom"],
+        "filings_discovered": c["discovered"], "filings_inspected": c["inspected"],
+        "filings_with_p": c["with_p"], "p_rows": c["p_rows"],
+        "clean_rows": c["clean_rows"], "clusters": c["clusters"],
+        "filing_failures": len(meta.get("filing_failures", [])),
+        "parser": meta["parser"], "not_applied": meta["not_applied"],
+    }
+
+
+def funnel_payload(meta: dict[str, Any], t: dict[str, pl.DataFrame]) -> dict[str, Any]:
+    f = t["funnel_stats"].sort("order")
+    sections: dict[str, list[dict[str, Any]]] = {}
+    for r in _records(f):
+        sections.setdefault(r.pop("section"), []).append(r)
+    c = meta["counts"]
+    raw_p, clean = c["p_rows"], c["clean_rows"]
+    return {
+        "window": meta["window"],
+        "headline": {
+            "form4_inspected": c["inspected"], "form4_with_p": c["with_p"],
+            "p_rows_raw": raw_p, "p_rows_clean": clean,
+            "p_rows_filtered": raw_p - clean,
+            "noise_filtered_pct": round(100 * (raw_p - clean) / raw_p, 1) if raw_p else None,
+            "clusters": c["clusters"],
+        },
+        "sections": sections,
+        "rules": meta["rules"], "not_applied": meta["not_applied"],
+    }
+
+
+def company_payload(t: dict[str, pl.DataFrame], cik: str) -> dict[str, Any] | None:
+    """Dossier of a 10-digit issuer CIK, or ``None`` if it has no P rows in the window."""
+    issuer = t["issuers"].filter(pl.col("issuer_cik") == cik)
+    if issuer.is_empty():
+        return None
+    tx = t["transactions"].filter(pl.col("issuer_cik") == cik).sort(
+        ["acceptance_datetime_utc", "accession_number", "line_number"], descending=True)
+    return {
+        "issuer": _records(issuer)[0],
+        "clusters": _records(t["clusters"].filter(pl.col("issuer_cik") == cik)),
+        "clean_purchases": _records(tx.filter(pl.col("passed_l5_clean"))),
+        "excluded_purchases": _records(tx.filter(~pl.col("passed_l5_clean"))),
+        "sec_links": {"edgar_company_form4": EDGAR_COMPANY_URL.format(cik=cik),
+                      "submissions_json": f"https://data.sec.gov/submissions/CIK{cik}.json"},
+    }
+
+
+def insider_payload(t: dict[str, pl.DataFrame], cik: str) -> dict[str, Any] | None:
+    """Profile of a 10-digit reporting-owner CIK, or ``None`` if it has no P rows."""
+    prof = t["insiders"].filter(pl.col("owner_cik") == cik)
+    if prof.is_empty():
+        return None
+    tx = t["transactions"].filter(pl.col("owner_ciks").list.contains(cik)).sort(
+        ["acceptance_datetime_utc", "accession_number", "line_number"], descending=True)
+    return {
+        "insider": _records(prof)[0],
+        "clean_purchases": _records(tx.filter(pl.col("passed_l5_clean"))),
+        "excluded_purchases": _records(tx.filter(~pl.col("passed_l5_clean"))),
+        "sec_links": {"edgar_owner_filings": EDGAR_COMPANY_URL.format(cik=cik)},
+    }
+
+
 def create_app(serving_dir: Path | None = None, web_dir: Path | None = None) -> FastAPI:
     serving = Path(serving_dir or os.environ.get("INSIDER_INTEL_SERVING_DIR")
                    or DEFAULT_SERVING_DIR)
@@ -146,44 +225,12 @@ def create_app(serving_dir: Path | None = None, web_dir: Path | None = None) -> 
     def health() -> dict[str, Any]:
         if not store.load() or store.meta is None:
             return {"status": "no_data", "serving_dir": str(serving)}
-        meta = store.meta
-        synced = datetime.fromisoformat(meta["synced_at_utc"])
-        age_h = (datetime.now(UTC) - synced).total_seconds() / 3600
-        c = meta["counts"]
-        return {
-            "status": "stale" if age_h > STALE_AFTER_HOURS else "ok",
-            "last_sync_utc": meta["synced_at_utc"], "last_sync_et": meta["synced_at_et"],
-            "age_hours": round(age_h, 2), "duration_seconds": meta.get("duration_seconds"),
-            "window": meta["window"],
-            "daily_index": meta["daily_index"], "intraday_atom": meta["intraday_atom"],
-            "filings_discovered": c["discovered"], "filings_inspected": c["inspected"],
-            "filings_with_p": c["with_p"], "p_rows": c["p_rows"],
-            "clean_rows": c["clean_rows"], "clusters": c["clusters"],
-            "filing_failures": len(meta.get("filing_failures", [])),
-            "parser": meta["parser"], "not_applied": meta["not_applied"],
-        }
+        return health_payload(store.meta)
 
     @app.get("/api/stats/funnel")
     def funnel() -> dict[str, Any]:
         meta, t = store.require()
-        f = t["funnel_stats"].sort("order")
-        sections: dict[str, list[dict[str, Any]]] = {}
-        for r in _records(f):
-            sections.setdefault(r.pop("section"), []).append(r)
-        c = meta["counts"]
-        raw_p, clean = c["p_rows"], c["clean_rows"]
-        return {
-            "window": meta["window"],
-            "headline": {
-                "form4_inspected": c["inspected"], "form4_with_p": c["with_p"],
-                "p_rows_raw": raw_p, "p_rows_clean": clean,
-                "p_rows_filtered": raw_p - clean,
-                "noise_filtered_pct": round(100 * (raw_p - clean) / raw_p, 1) if raw_p else None,
-                "clusters": c["clusters"],
-            },
-            "sections": sections,
-            "rules": meta["rules"], "not_applied": meta["not_applied"],
-        }
+        return funnel_payload(meta, t)
 
     @app.get("/api/radar/clusters")
     def radar_clusters(
@@ -228,35 +275,19 @@ def create_app(serving_dir: Path | None = None, web_dir: Path | None = None) -> 
     def company(issuer_cik: str = PathParam(..., max_length=10)) -> dict[str, Any]:
         _, t = store.require()
         cik = _cik(issuer_cik)
-        issuer = t["issuers"].filter(pl.col("issuer_cik") == cik)
-        if issuer.is_empty():
+        payload = company_payload(t, cik)
+        if payload is None:
             raise HTTPException(404, detail=f"issuer {cik} has no Form 4 P rows in the window")
-        tx = t["transactions"].filter(pl.col("issuer_cik") == cik).sort(
-            ["acceptance_datetime_utc", "accession_number", "line_number"], descending=True)
-        return {
-            "issuer": _records(issuer)[0],
-            "clusters": _records(t["clusters"].filter(pl.col("issuer_cik") == cik)),
-            "clean_purchases": _records(tx.filter(pl.col("passed_l5_clean"))),
-            "excluded_purchases": _records(tx.filter(~pl.col("passed_l5_clean"))),
-            "sec_links": {"edgar_company_form4": EDGAR_COMPANY_URL.format(cik=cik),
-                          "submissions_json": f"https://data.sec.gov/submissions/CIK{cik}.json"},
-        }
+        return payload
 
     @app.get("/api/insiders/{owner_cik}")
     def insider(owner_cik: str = PathParam(..., max_length=10)) -> dict[str, Any]:
         _, t = store.require()
         cik = _cik(owner_cik)
-        prof = t["insiders"].filter(pl.col("owner_cik") == cik)
-        if prof.is_empty():
+        payload = insider_payload(t, cik)
+        if payload is None:
             raise HTTPException(404, detail=f"insider {cik} has no Form 4 P rows in the window")
-        tx = t["transactions"].filter(pl.col("owner_ciks").list.contains(cik)).sort(
-            ["acceptance_datetime_utc", "accession_number", "line_number"], descending=True)
-        return {
-            "insider": _records(prof)[0],
-            "clean_purchases": _records(tx.filter(pl.col("passed_l5_clean"))),
-            "excluded_purchases": _records(tx.filter(~pl.col("passed_l5_clean"))),
-            "sec_links": {"edgar_owner_filings": EDGAR_COMPANY_URL.format(cik=cik)},
-        }
+        return payload
 
     # ---- T6 web MVP (static SPA; registered after /api/* and /health) ----------------------
     if (web / "index.html").is_file():

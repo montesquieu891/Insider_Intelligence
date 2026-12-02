@@ -114,7 +114,15 @@ const SCOPE_LABEL = {
   "post_holding:footnote": "footnote de tenencia posterior",
 };
 
-// ------------------------------------------------------------------ API
+// ------------------------------------------------------------------ data sources
+// Two interchangeable sources with the same contract:
+//  - "api":    FastAPI (local dev) -> /health and /api/* (filters run server-side).
+//  - "static": dist/ built by `python -m insider_intel.live.export_static` (CDN / Vercel) ->
+//              data/*.json; filters, sorting and paging replicate api/app.py in the browser.
+// The mode is fixed by <meta name="insider-data-mode" content="static">, injected only into
+// dist/index.html, so the static site never probes /health (no 404 in the console).
+const DATA_MODE = document.querySelector('meta[name="insider-data-mode"]')?.content === "static" ? "static" : "api";
+
 class ApiError extends Error {
   constructor(status, detail) { super(detail || `HTTP ${status}`); this.status = status; }
 }
@@ -136,10 +144,107 @@ async function api(path, params = {}) {
   return r.json();
 }
 
+const apiSource = {
+  health: () => api("/health"),
+  funnel: () => api("/api/stats/funnel"),
+  clusters: (p) => api("/api/radar/clusters", p),
+  singles: (p) => api("/api/radar/singles", p),
+  company: (cik) => api(`/api/companies/${cik}`),
+  insider: (cik) => api(`/api/insiders/${cik}`),
+};
+
+// ---- static source: same semantics as api/app.py (_cluster_filters, _search, _days, _sorted)
+const NO_SYNC = "No sync data yet: run `python -m insider_intel.live.sync --days 7` first.";
+const staticMemo = new Map();
+function staticJson(name, fresh = false) {
+  if (!fresh && staticMemo.has(name)) return staticMemo.get(name);
+  const url = new URL(`data/${name}`, document.baseURI);
+  const p = fetch(url, { headers: { Accept: "application/json" }, cache: fresh ? "no-cache" : "default" })
+    .catch(() => { throw new ApiError(0, "No se pudieron descargar los datos del sitio estático"); })
+    .then((r) => {
+      if (r.status === 404) throw new ApiError(503, NO_SYNC);
+      if (!r.ok) throw new ApiError(r.status, `HTTP ${r.status} en data/${name}`);
+      return r.json();
+    });
+  staticMemo.set(name, p);
+  p.catch(() => staticMemo.delete(name));
+  return p;
+}
+let manifestSets = null;
+async function manifest() {
+  const m = await staticJson("manifest.json");
+  manifestSets ||= { issuers: new Set(m.issuer_ciks), owners: new Set(m.owner_ciks) };
+  return { ...m, ...manifestSets };
+}
+const isTrue = (v) => v === true || v === "true";
+const zfill10 = (s) => (s.length >= 10 ? s : "0".repeat(10 - s.length) + s);
+function matchesQuery(x, q) { // api/app.py::_search
+  if (!q) return true;
+  const needle = q.trim().toLowerCase();
+  const has = (v) => (v || "").toLowerCase().includes(needle);
+  return has(x.ticker) || has(x.issuer_name) || has(x.edgar_name) || x.issuer_cik === zfill10(needle);
+}
+const dayMs = (d) => Date.parse(`${d}T00:00:00Z`);
+function filterClusters(items, p, windowEnd) { // api/app.py::_cluster_filters (+ _days)
+  const min = isNil(p.min_usd) ? null : Number(p.min_usd);
+  const since = isNil(p.days) ? null : dayMs(windowEnd) - Number(p.days) * 864e5;
+  return items.filter((x) =>
+    (min === null || (x.total_usd !== null && x.total_usd >= min))
+    && (!isTrue(p.c_level_only) || x.has_c_level === true)
+    && (!isTrue(p.exclude_fpi) || x.is_fpi !== true) // unknown FPI status is kept, never guessed
+    && (since === null || (!!x.trigger_acceptance_date_et && dayMs(x.trigger_acceptance_date_et) > since))
+    && matchesQuery(x, p.q));
+}
+const SORT_VALUE = { trigger_acceptance_utc: (v) => (v ? Date.parse(v) : null) };
+const cmp = (a, b) => (typeof a === "number" && typeof b === "number" ? a - b : a < b ? -1 : a > b ? 1 : 0);
+function sortClusters(items, sort, order) { // api/app.py::_sorted: [sort, cluster_id asc], nulls last
+  const val = SORT_VALUE[sort] || ((v) => v);
+  const dir = order === "asc" ? 1 : -1;
+  return [...items].sort((x, y) => {
+    const a = val(x[sort]), b = val(y[sort]);
+    const an = a === null || a === undefined, bn = b === null || b === undefined;
+    if (an !== bn) return an ? 1 : -1;
+    return (an ? 0 : dir * cmp(a, b)) || cmp(x.cluster_id, y.cluster_id);
+  });
+}
+function pageOf(items, p) {
+  const limit = Number(p.limit ?? 50), offset = Number(p.offset ?? 0);
+  return { total: items.length, limit, offset, items: items.slice(offset, offset + limit) };
+}
+async function staticRadar(file, p, tiers) {
+  const [all, h] = await Promise.all([staticJson(file), staticJson("health.json")]);
+  const items = tiers ? all.items.filter((x) => tiers.includes(x.tier)) : all.items;
+  return pageOf(sortClusters(filterClusters(items, p, h.window.end),
+    p.sort || "trigger_acceptance_utc", p.order || "desc"), p);
+}
+const staticSource = {
+  async health() {
+    const [h, m] = await Promise.all([staticJson("health.json", true), manifest()]);
+    if (h.status === "no_data") return h;
+    const age = (Date.now() - Date.parse(h.last_sync_utc)) / 3.6e6; // recomputed like GET /health
+    return { ...h, age_hours: Math.round(age * 100) / 100, status: age > m.stale_after_hours ? "stale" : "ok" };
+  },
+  funnel: () => staticJson("funnel.json"),
+  async clusters(p) {
+    const tiers = p.tier ? [].concat(p.tier) : (await staticJson("clusters.json")).tiers;
+    return { tiers, ...(await staticRadar("clusters.json", p, tiers)) };
+  },
+  singles: (p) => staticRadar("singles.json", { ...p, min_usd: p.min_usd ?? 100000 }, null),
+  async company(cik) {
+    if (!(await manifest()).issuers.has(cik)) throw new ApiError(404, `issuer ${cik} has no Form 4 P rows in the window`);
+    return staticJson(`companies/${cik}.json`);
+  },
+  async insider(cik) {
+    if (!(await manifest()).owners.has(cik)) throw new ApiError(404, `insider ${cik} has no Form 4 P rows in the window`);
+    return staticJson(`insiders/${cik}.json`);
+  },
+};
+const source = DATA_MODE === "static" ? staticSource : apiSource;
+
 // The funnel payload carries the published rules (tier text, reason labels): cache per sync.
 let funnelCache = null;
 function getFunnel(force = false) {
-  if (!funnelCache || force) funnelCache = api("/api/stats/funnel").catch((e) => { funnelCache = null; throw e; });
+  if (!funnelCache || force) funnelCache = source.funnel().catch((e) => { funnelCache = null; throw e; });
   return funnelCache;
 }
 async function reasonTitles() {
@@ -235,7 +340,7 @@ const detailRow = (id, cols, body, open = false) =>
 // ------------------------------------------------------------------ status strip
 async function refreshStatus() {
   try {
-    const [h, f] = await Promise.all([api("/health"), getFunnel(true).catch(() => null)]);
+    const [h, f] = await Promise.all([source.health(), getFunnel(true).catch(() => null)]);
     if (h.status === "no_data") {
       statusbar.innerHTML = html`<span class="kpi"><span class="pulse pulse--off"></span><span class="label">Sin datos</span>
         <span class="kpi__sub">python -m insider_intel.live.sync --days 14 --intraday</span></span>`.s;
@@ -328,8 +433,8 @@ function radarHash(s) {
 const sortFor = (tab, s) => (tab.tier === "large_single_buy" && !SINGLE_SORTS.includes(s.sort) ? DEFAULT_SORT : s.sort);
 function radarRequest(tab, s, limit, offset) {
   const params = { q: s.q.trim(), c_level_only: s.clevel, exclude_fpi: s.nofpi, sort: sortFor(tab, s), order: s.order, limit, offset };
-  if (tab.tier === "large_single_buy") return api("/api/radar/singles", { ...params, min_usd: Math.max(s.min, 100000) });
-  return api("/api/radar/clusters", { ...params, tier: tab.tier, min_usd: s.min || undefined });
+  if (tab.tier === "large_single_buy") return source.singles({ ...params, min_usd: Math.max(s.min, 100000) });
+  return source.clusters({ ...params, tier: tab.tier, min_usd: s.min || undefined });
 }
 const activeFilters = (s) => Number(!!s.q.trim()) + Number(s.clevel) + Number(s.nofpi) + Number(s.min > 0);
 
@@ -579,7 +684,7 @@ function radarRow(c, tab) {
 async function renderCompany(cik, token) {
   view.innerHTML = skeletonPage().s;
   let d, titles;
-  try { [d, titles] = await Promise.all([api(`/api/companies/${cik}`), reasonTitles()]); }
+  try { [d, titles] = await Promise.all([source.company(cik), reasonTitles()]); }
   catch (e) { if (!stale(token)) view.innerHTML = html`${backButton()}${stateBlock(e)}`.s; return; }
   if (stale(token)) return;
   const i = d.issuer;
@@ -744,7 +849,7 @@ function noiseTable(rows, titles) {
 async function renderInsider(cik, token) {
   view.innerHTML = skeletonPage().s;
   let d, titles;
-  try { [d, titles] = await Promise.all([api(`/api/insiders/${cik}`), reasonTitles()]); }
+  try { [d, titles] = await Promise.all([source.insider(cik), reasonTitles()]); }
   catch (e) { if (!stale(token)) view.innerHTML = html`${backButton()}${stateBlock(e)}`.s; return; }
   if (stale(token)) return;
   const p = d.insider;

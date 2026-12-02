@@ -1,0 +1,164 @@
+# T7 — live EDGAR sync -> static export -> Vercel deploy -> primary-cluster alerts (USD 0/month).
+#
+# Secrets (Settings > Secrets and variables > Actions), see docs/t7_deploy_guide.md:
+#   SEC_USER_AGENT (required)  "Name Surname email@domain.com" (SEC Fair Access)
+#   VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID (optional: without them dist/ is uploaded as an
+#     artifact instead of deployed)
+#   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, ALERT_WEBHOOK_URL (optional alert channels)
+# Variables: PUBLIC_APP_URL (optional, e.g. https://insider-intel.vercel.app)
+name: live-sync-deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Calendar days of the sync window"
+        required: false
+        default: "14"
+        type: string
+      send_alerts:
+        description: "Send primary-cluster alerts (if channels are configured)"
+        required: false
+        default: "true"
+        type: choice
+        options: ["true", "false"]
+  schedule:
+    # Pre-market, 08:45 New York time on weekdays (12:45 UTC in EDT, 13:45 UTC in EST).
+    - cron: "45 12 * * 1-5"
+    - cron: "45 13 * * 1-5"
+    # Post-close, after EDGAR's evening load: 21:30 EST / 22:30 EDT, Monday-Friday.
+    - cron: "30 2 * * 2-6"
+
+concurrency:
+  group: live-sync-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync-export-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUNBUFFERED: "1"
+      CACHE_PREFIX: live-data-v1-
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install dependencies (pyproject.toml)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+
+      - name: Check SEC_USER_AGENT
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: |
+          if [ -z "${SEC_USER_AGENT}" ]; then
+            echo "::error title=SEC_USER_AGENT missing::Add the repository secret SEC_USER_AGENT ('Name Surname email@domain.com'). SEC Fair Access requires it; no request was made."
+            exit 1
+          fi
+
+      - name: Validate inputs
+        id: inputs
+        env:
+          DAYS: ${{ inputs.days || '14' }}
+        run: |
+          if ! [[ "${DAYS}" =~ ^[0-9]+$ ]] || [ "${DAYS}" -lt 1 ] || [ "${DAYS}" -gt 60 ]; then
+            echo "::error::days must be an integer between 1 and 60 (got '${DAYS}')"
+            exit 1
+          fi
+          echo "days=${DAYS}" >> "$GITHUB_OUTPUT"
+
+      # Restore/save are split so the cache is saved even when a later step fails.
+      - name: Restore live EDGAR cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            data/live/raw
+            data/live/indexes
+            data/live/submissions
+            data/live/state
+          key: ${{ env.CACHE_PREFIX }}${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ${{ env.CACHE_PREFIX }}
+
+      - name: Prune cached files outside the window
+        env:
+          DAYS: ${{ steps.inputs.outputs.days }}
+        run: |
+          # Filings and index snapshots older than the window + 15-day lag + margin are never
+          # read again; keep the cache from growing without bound. Submissions and state stay.
+          KEEP=$(( DAYS + 31 ))
+          for d in data/live/raw data/live/indexes; do
+            [ -d "$d" ] && find "$d" -type f -mtime "+${KEEP}" -delete || true
+          done
+          du -sh data/live 2>/dev/null || echo "cold start: empty cache"
+
+      - name: Sync EDGAR Form 4 (incremental)
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          DAYS: ${{ steps.inputs.outputs.days }}
+        run: python -m insider_intel.live.sync --days "${DAYS}" --intraday --workers 4 --rate 6
+
+      - name: Export static site
+        run: python -m insider_intel.live.export_static --serving-dir data/live/serving --web-dir web --out-dir dist
+
+      - name: Detect Vercel credentials
+        id: vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          if [ -n "${VERCEL_TOKEN}" ] && [ -n "${VERCEL_ORG_ID}" ] && [ -n "${VERCEL_PROJECT_ID}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Vercel not configured::VERCEL_TOKEN / VERCEL_ORG_ID / VERCEL_PROJECT_ID are not set: dist/ is uploaded as a workflow artifact instead (see docs/t7_deploy_guide.md)."
+          fi
+
+      # Deploy before alerting so the dossier link in an alert already shows the new sync.
+      - name: Deploy dist/ to Vercel (production)
+        if: steps.vercel.outputs.enabled == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npx --yes vercel@latest deploy dist --prod --yes --token="${VERCEL_TOKEN}"
+
+      - name: Upload dist/ (verification artifact)
+        if: steps.vercel.outputs.enabled != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ github.run_id }}
+          path: dist/
+          include-hidden-files: true
+          retention-days: 3
+
+      - name: Primary-cluster alerts
+        if: inputs.send_alerts != 'false'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          PUBLIC_APP_URL: ${{ vars.PUBLIC_APP_URL }}
+        run: python -m insider_intel.live.alerts --serving-dir data/live/serving --state-file data/live/state/sent_alerts.json
+
+      - name: Save live EDGAR cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            data/live/raw
+            data/live/indexes
+            data/live/submissions
+            data/live/state
+          key: ${{ env.CACHE_PREFIX }}${{ github.run_id }}-${{ github.run_attempt }}
