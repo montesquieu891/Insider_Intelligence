@@ -7,6 +7,8 @@
 # data/golden/ (real fixtures + ground truth JSON) IS versioned.
 data/raw/
 data/processed/
+# T5 live monitor (current EDGAR filings, holdout by date): never versioned, never read by research.
+data/live/
 *.parquet
 !data/golden/**
 

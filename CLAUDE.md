@@ -15,7 +15,17 @@ Este archivo define las reglas de gobierno, restricciones regulatorias y estánd
 
 ## 2. Fase Actual y Restricciones de Alcance (Anti-Overengineering)
 
-**Fase activa:** `Fase 4 (T4) — Motor Cuantitativo Point-in-Time`.
+**Fase activa:** `Fase 5 (T5) — Monitor Incremental de SEC EDGAR y API de Producto (MVP)`.
+
+*Fase 4 (T4) cerrada (2026-12-02, tag anotado `t4-insample-complete` sobre `25143df`):* motor de eventos point-in-time (T4a, `docs/t4a_events_audit.md`), piloto 2019 + 2022 (`docs/t4b_empirical_results_pilot.md`) y serie in-sample contigua 2016–2022 con la Enmienda 03d (`docs/t4b_empirical_results_2016_2022.md`: ninguno de los 4 alfas primarios distinto de cero a FWER 5 %). El holdout `>= 2023q1` sigue cerrado para investigación: la evaluación out-of-sample corre una sola vez y con el protocolo sin cambios (§7 del protocolo).
+
+**Aislamiento estricto de T5 (`data/live/`) respecto de la investigación:**
+- T5 (`src/insider_intel/live/`, `src/insider_intel/api/`) descarga filings **actuales** de EDGAR (índices diarios `daily-index/` + feed Atom `getcurrent`) y escribe **sólo** bajo `data/live/` (ignorado por Git): `indexes/`, `raw/filings/`, `submissions/`, `serving/`. Nunca escribe en `data/raw/`, `data/processed/lakehouse/` ni `data/processed/quant/`.
+- El pipeline de investigación (`lakehouse/`, `quant/`, `market/`) **nunca** lee `data/live/`, y su muralla del holdout (`HOLDOUT_START = 2023q1`, `--allow-holdout-structure-only`, censura 03c.2) no se modifica. Los filings de `data/live/` son holdout por fecha: no se usan para retornos, umbrales, selección de features ni enmiendas del protocolo.
+- T5 reutiliza sin modificarlos el parser `v3` congelado (`form4.py` + `footnote_flags.py`), `is_common_equity_title`, la resolución bitemporal de 4/A (`quant/bitemporal.py`) y la deduplicación económica (`quant/events.window_metrics`). Lectura de `data/raw/submissions/` sólo como caché de metadatos del emisor (read-only).
+- Capa de producto **sin precios de mercado**: cero redistribución de `yfinance`; sólo montos y precios declarados en los propios Form 4. Por eso `off_market_price_flag` (03a.2) no se aplica en T5 y se informa como no disponible.
+- **Cero scores de caja negra:** los niveles (`primary_cluster`, `watch_cluster_2`, `flagged_identical_price`, `large_single_buy`) son reglas determinísticas publicadas; toda compra descartada expone `exclusion_reasons` y su evidencia literal (texto de footnote, flag o campo del Form 4) y toda fila lleva su URL oficial de la SEC.
+- Fair Access en vivo: `--rate` ≤ 6 req/s, caché inmutable en `data/live/` (los índices diarios publicados son definitivos; el feed Atom es volátil y se guarda como *snapshot* por ejecución).
 
 *Fase 3 (T3) cerrada (2026-12-01, tag `t3-market-baseline`):* Security Master EDGAR, factores Kenneth French, precios `yfinance` cacheados y validación anti *ticker reuse* (`docs/t3a_security_master_smoke.md`, `docs/t3b_prices_smoke.md`, `docs/t3b_prices_full_audit.md`). En T4 los precios de `data/raw/prices/` sólo pueden usarse con datos estrictamente anteriores a la entrada para filtros *ex-ante* hasta que se habilite explícitamente el cálculo de retornos.
 
@@ -44,8 +54,8 @@ Este archivo define las reglas de gobierno, restricciones regulatorias y estánd
 
 ### PROHIBIDO en la fase actual (no crear ni configurar hasta orden explícita):
 - NO crear bases de datos PostgreSQL, ORM, migraciones ni contenedores Docker.
-- NO crear dashboards, frontends ni APIs web (sin Streamlit, FastAPI ni React).
-- NO escribir modelos de Machine Learning, scores heurísticos compuestos ni backtesters.
+- NO crear dashboards ni frontends (sin Streamlit ni React). **Excepción T5 (orden del 2026-12-02):** una API REST mínima de **sólo lectura** en FastAPI (`src/insider_intel/api/app.py`) que sirve las tablas de `data/live/serving/`; sin escritura, sin autenticación de usuarios y sin base de datos.
+- NO escribir modelos de Machine Learning, scores heurísticos compuestos ni backtesters (la API de T5 tampoco expone scores: sólo niveles por reglas transparentes).
 - Pre-registro cerrado (03 + 03a + 03b + 03c): en T4a el motor de eventos usa precios sólo para filtros *ex-ante*. T4b (orden explícita del 2026-12-01) habilita retornos, BHAR y CTPR **sólo** sobre eventos in-sample con datos de mercado < 2023-01-01: el piloto congelado 2019 + 2022 (`python -m insider_intel.quant.evaluate`) y, por orden del 2026-12-02 y la Enmienda 03d, la serie contigua 2016–2022 (`--quarters 2016q1 … 2022q4 --events-dir data/processed/quant/is_2016_2022`); NUNCA sobre el holdout, sin ajustar umbrales tras ver resultados y sin modelos de ML.
 - NO crear carpetas vacías especulativas ni paquetes sin uso inmediato.
 
@@ -58,6 +68,7 @@ Este archivo define las reglas de gobierno, restricciones regulatorias y estánd
 - **HTTP / Parsing:** `httpx`, `lxml`.
 - **Datos analíticos:** `duckdb`, `polars` (o `pyarrow`) sobre archivos `Parquet` locales.
 - **Testing y calidad:** `pytest`, `ruff`.
+- **Capa de servicio (T5):** `fastapi` + `uvicorn` (API de sólo lectura sobre Parquet de `data/live/serving/`).
 
 ### Estructura de repositorio permitida
 ```text
@@ -68,7 +79,8 @@ insider-intelligence/
 ├── docs/                  # Especificaciones, pre-registro y auditorías
 ├── data/                  # Ignorado por Git (excepto data/golden/)
 │   ├── raw/               # Cache inmutable de archivos SEC (.txt, .xml, .zip)
-│   ├── processed/         # Tablas Parquet particionadas
+│   ├── processed/         # Tablas Parquet particionadas (investigación)
+│   ├── live/              # T5: EDGAR actual aislado (índices, filings, submissions, serving/)
 │   └── golden/            # Fixtures XML reales + JSON de ground truth versionados
 ├── src/
 │   └── insider_intel/
@@ -77,7 +89,9 @@ insider-intelligence/
 │       ├── quality/       # Validaciones, Golden Set y reportes de anomalías
 │       ├── lakehouse/     # Descubrimiento (DERA índice), ingesta Parquet y auditoría descriptiva
 │       ├── market/        # T3: factores Kenneth French, Security Master EDGAR, precios y validación
-│       └── quant/         # T4: motor de eventos point-in-time, universo ex-ante, auditoría de deslistados
+│       ├── quant/         # T4: motor de eventos point-in-time, universo ex-ante, auditoría de deslistados
+│       ├── live/          # T5: monitor incremental EDGAR (daily-index + Atom) -> data/live/serving/
+│       └── api/           # T5: API REST de sólo lectura (FastAPI) sobre data/live/serving/
 └── tests/
 
 ```

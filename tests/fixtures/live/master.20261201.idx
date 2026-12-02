@@ -1,0 +1,17 @@
+Description:           Daily Index of EDGAR Dissemination Feed
+Last Data Received:    Dec 1, 2026
+Comments:              webmaster@sec.gov
+Anonymous FTP:         ftp://ftp.sec.gov/edgar/
+ 
+CIK|Company Name|Form Type|Date Filed|File Name
+--------------------------------------------------------------------------------
+1000177|NORDIC AMERICAN TANKERS Ltd|4|20261201|edgar/data/1000177/0000919574-26-008314.txt
+1000275|ROYAL BANK OF CANADA|424B2|20261201|edgar/data/1000275/0000950103-26-018517.txt
+1000275|ROYAL BANK OF CANADA|424B2|20261201|edgar/data/1000275/0000950103-26-018521.txt
+1001250|ESTEE LAUDER COMPANIES INC|4|20261201|edgar/data/1001250/0001070938-26-000031.txt
+1005645|ROTH JAY W|4|20261201|edgar/data/1005645/0001493152-26-054849.txt
+1070938|FRIBOURG PAUL J|4|20261201|edgar/data/1070938/0001070938-26-000031.txt
+1072627|KINGSWAY Corp|4/A|20261201|edgar/data/1072627/0001072627-26-000064.txt
+1584349|Fitzgerald John Taylor Maloney|4/A|20261201|edgar/data/1584349/0001072627-26-000064.txt
+1770501|Venu Holding Corp|4|20261201|edgar/data/1770501/0001493152-26-054849.txt
+2127731|Hansson Alexander|4|20261201|edgar/data/2127731/0000919574-26-008314.txt

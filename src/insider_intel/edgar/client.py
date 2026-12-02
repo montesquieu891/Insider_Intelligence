@@ -240,6 +240,20 @@ class SecClient:
     def fetch_bytes(self, url: str, cache_relpath: str | Path) -> bytes:
         return self.fetch(url, cache_relpath).read_bytes()
 
+    def get_uncached(self, url: str, policy: RetryPolicy | None = None) -> bytes:
+        """Rate-limited, retrying GET that bypasses the immutable cache.
+
+        Only for VOLATILE resources whose content changes between calls (T5: the EDGAR
+        ``getcurrent`` Atom feed). Caching them immutably would freeze a stale snapshot, so the
+        caller persists each response it uses as a timestamped snapshot instead.
+        """
+        host = urlparse(url).hostname or ""
+        if not (host == ALLOWED_HOST_SUFFIX or host.endswith("." + ALLOWED_HOST_SUFFIX)):
+            raise ValueError(f"refusing non-SEC host: {host!r}")
+        log.info("NET VOLATILE %s", url)
+        return (self._get_with_retries(url) if policy is None
+                else self._get_with_policy(url, policy))
+
     # -- internals -------------------------------------------------------
     def _one_get(self, url: str) -> httpx.Response | httpx.TransportError:
         self.rate_limiter.acquire()

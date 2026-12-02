@@ -21,6 +21,9 @@ dependencies = [
     # T4b: HAC (Newey-West) factor regressions, Wilcoxon, optimal matching.
     "statsmodels>=0.14",
     "scipy>=1.13",
+    # T5: read-only product API over data/live/serving/ (TestClient uses httpx, above).
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
 ]
 
 [project.optional-dependencies]
