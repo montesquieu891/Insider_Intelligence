@@ -17,7 +17,6 @@ and appends to ``docs/trials_log.md``.
 from __future__ import annotations
 
 import argparse
-import contextlib
 import hashlib
 import json
 import logging
@@ -77,6 +76,14 @@ def sample_label(years: Sequence[int]) -> str:
     ys = sorted(years)
     contiguous = ys == list(range(ys[0], ys[-1] + 1))
     return f"{ys[0]}–{ys[-1]}" if contiguous and len(ys) > 2 else " + ".join(map(str, ys))
+
+
+def rel_to_project(path: Path) -> str:
+    """POSIX path relative to the project root when possible (absolute or cwd-relative input)."""
+    try:
+        return path.resolve().relative_to(PROJECT_ROOT.resolve()).as_posix()
+    except ValueError:
+        return path.as_posix()
 
 
 def default_report(quarters: Sequence[str]) -> Path:
@@ -522,7 +529,7 @@ def render_report(res: dict[str, Any]) -> str:
     else:
         qs = res["quarters"]
         a(f"**Comando:** `python -m insider_intel.quant.evaluate --quarters {qs[0]} … {qs[-1]} "
-          f"--events-dir {res['events_dir'].relative_to(PROJECT_ROOT).as_posix()}` "
+          f"--events-dir {rel_to_project(res['events_dir'])}` "
           f"({len(qs)} trimestres).\n")
         a(f"**Especificación:** protocolo `03` + `03a` + `03b` + `03c` (SHA-256 "
           f"`{res['protocol_hash']}`) + Enmienda 03d "
@@ -840,10 +847,7 @@ def render_report(res: dict[str, Any]) -> str:
     a("- Código: `src/insider_intel/quant/{returns,ctpr,incremental,sensitivities,"
       "survival_bounds,inference,evaluate}.py`.")
     a("- Tests: `tests/test_quant_t4b.py`.")
-    out_rel = res["out_dir"]
-    with contextlib.suppress(ValueError):
-        out_rel = out_rel.resolve().relative_to(PROJECT_ROOT.resolve())
-    a(f"- Tablas: `{Path(out_rel).as_posix()}/` (`event_returns`, `price_quality_log`, "
+    a(f"- Tablas: `{rel_to_project(res['out_dir'])}/` (`event_returns`, `price_quality_log`, "
       "`ctpr_regressions`, `ctpr_costs`, `ctpr_daily_portfolios`, `controls_m2`, "
       "`matches_1to1`, `matches_1to3`, `balance_1to1`, `matched_differential_1to1`, "
       "`incremental_regressions`, `sensitivities_bh`, `survival_missing_events`, "

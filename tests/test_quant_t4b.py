@@ -440,3 +440,13 @@ def test_year_tests_pilot_is_single_2022_minus_2019() -> None:
     m = d["bhar_mkt_20"]
     diff = m.filter(d["event_year"] == 2022).mean() - m.filter(d["event_year"] == 2019).mean()
     assert t[0]["beta"] == pytest.approx(diff)
+
+
+def test_rel_to_project_accepts_relative_and_outside_paths(tmp_path, monkeypatch) -> None:
+    from pathlib import Path
+
+    from insider_intel.quant import evaluate as evl
+    monkeypatch.chdir(evl.PROJECT_ROOT)
+    assert evl.rel_to_project(Path("data/processed/quant/x")) == "data/processed/quant/x"
+    assert evl.rel_to_project(evl.PROJECT_ROOT / "docs") == "docs"
+    assert evl.rel_to_project(tmp_path) == tmp_path.as_posix()
