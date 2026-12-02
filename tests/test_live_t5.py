@@ -197,6 +197,7 @@ class Tx:
     price: str
     di: str = "D"
     fn: str | None = None
+    post_fn: str | None = None  # footnote on <sharesOwnedFollowingTransaction>
 
 
 def _fn_ref(fid: str | None) -> str:
@@ -245,7 +246,7 @@ class Syn:
             f"<transactionPricePerShare><value>{t.price}</value></transactionPricePerShare>"
             f"<transactionAcquiredDisposedCode><value>A</value>"
             f"</transactionAcquiredDisposedCode></transactionAmounts><postTransactionAmounts>"
-            f"<sharesOwnedFollowingTransaction><value>500000</value>"
+            f"<sharesOwnedFollowingTransaction><value>500000</value>{_fn_ref(t.post_fn)}"
             f"</sharesOwnedFollowingTransaction></postTransactionAmounts><ownershipNature>"
             f"<directOrIndirectOwnership><value>{t.di}</value></directOrIndirectOwnership>"
             f"</ownershipNature></nonDerivativeTransaction>" for t in self.txs)
@@ -748,3 +749,203 @@ def test_api_without_data(tmp_path: Path) -> None:
     assert c.get("/health").json()["status"] == "no_data"
     assert c.get("/api/radar/clusters").status_code == 503
     assert c.get("/api/stats/funnel").status_code == 503
+
+
+# ----------------------------------------------------------------------------
+# T6 product-layer adjustments (live/ only): public offering, TXSE, submissions TTL, FPI
+# ----------------------------------------------------------------------------
+
+
+def _parsed_rows(syn: Syn) -> list[tuple[Any, Any]]:
+    from insider_intel.parsers.form4 import parse_submission
+
+    p = parse_submission(syn.text(), source="synthetic")
+    return [(tx, p.filing) for tx in p.nonderiv_transactions]
+
+
+KYMR_FN = ('667, L.P. and Baker Brothers Life Sciences, L.P. purchased, respectively, 162,260 '
+           'and 2,830,359 shares of common stock of Kymera Therapeutics, Inc. at a price to the '
+           'public of $150.37 per share.')
+
+
+def test_live_public_offering_override_kymr_style() -> None:
+    syn = Syn("0009100061-26-000001", "0009000007", "KAPPA THERAPEUTICS", "KPPA",
+              [Own("0009200061", "BIG FUND LP", director=True)],
+              [Tx("2026-11-25", "2830359", "150.37", di="I", fn="F1"),
+               Tx("2026-11-25", "1000", "150.37", post_fn="F2"),
+               Tx("2026-11-25", "1000", "150.37", fn="F3")],
+              "20261125183000",
+              footnotes={"F1": KYMR_FN,
+                         "F2": "Includes shares acquired pursuant to the Underwriting Agreement "
+                               "dated November 24, 2026.",
+                         "F3": "Purchased in the open market."})
+    (tx1, m), (tx2, _), (tx3, _) = _parsed_rows(syn)
+    r1, ev1 = rules.row_reasons(tx1, m)
+    assert "public_offering_live" in r1 and rules.funnel_step(r1) == "L3"
+    assert any("«price to the public»" in e and "[transaction:footnote]" in e for e in ev1)
+    r2, ev2 = rules.row_reasons(tx2, m)  # post-holding footnote also counts (product rule)
+    assert r2 == ["public_offering_live"]
+    assert "[post_holding:footnote] «Underwriting Agreement»" in ev2[0]
+    assert rules.row_reasons(tx3, m)[0] == []  # "open market" wording is not an offering
+    hits = [rules.PUBLIC_OFFERING_RE.search(t) for t in (
+        "sold in an underwritten offering", "in the Issuer's public offering",
+        "underwritten public offering of 5,000,000 shares", "open market purchase")]
+    assert [h.group(0) if h else None for h in hits] == [
+        "underwritten offering", "public offering", "underwritten public offering", None]
+    assert rules.REASONS["public_offering_live"][0] == "L4"
+
+
+def test_live_major_exchanges_add_txse_without_touching_research_list() -> None:
+    from insider_intel.market.edgar_master import MAJOR_US_EXCHANGE_NAMES, MAJOR_US_EXCHANGES
+
+    assert "TXSE" not in MAJOR_US_EXCHANGES and "TXSE" not in MAJOR_US_EXCHANGE_NAMES
+    assert MAJOR_US_EXCHANGES | {"TXSE"} == rules.LIVE_MAJOR_US_EXCHANGES
+    assert rules.is_live_major_us_exchange(["TXSE", "TXSE"])
+    assert rules.is_live_major_us_exchange([" nasdaq "])
+    assert not rules.is_live_major_us_exchange(["OTC"])
+    assert not rules.is_live_major_us_exchange([]) and not rules.is_live_major_us_exchange(None)
+
+
+def _sub(name: str, exchanges: list[str], forms: list[str] | None = None) -> dict[str, Any]:
+    forms = forms or ["10-K"]
+    return {"cik": "1", "name": name, "entityType": "operating", "sic": "4922",
+            "sicDescription": "Natural Gas Transmission", "tickers": ["XX"],
+            "exchanges": exchanges,
+            "filings": {"recent": {"form": forms, "filingDate": ["2026-03-01"] * len(forms)}}}
+
+
+def _sub_client(tmp: Path, body: dict[str, Any] | None, calls: list[str]) -> SecClient:
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append(str(req.url))
+        return httpx.Response(200, json=body) if body else httpx.Response(404)
+
+    return SecClient(UA, cache_root=tmp, rate_limiter=RateLimiter(max_calls=10**6),
+                     transport=httpx.MockTransport(handler), sleep=lambda s: None)
+
+
+def test_issuer_metadata_txse_is_major_in_live(tmp_path: Path) -> None:
+    research, live = tmp_path / "research", tmp_path / "live"
+    research.mkdir()
+    cik_et, cik_otc = "0001276187", "0009000099"
+    (research / f"CIK{cik_et}.json").write_text(json.dumps(_sub("ENERGY TRANSFER LP",
+                                                                ["TXSE", "TXSE"])))
+    (research / f"CIK{cik_otc}.json").write_text(json.dumps(_sub("OTC CO", ["OTC"],
+                                                                 ["20-F", "6-K"])))
+    calls: list[str] = []
+    with no_network_guard():
+        c = _sub_client(live, None, calls)
+        et = sync.issuer_metadata(c, cik_et, live, research)
+        otc = sync.issuer_metadata(c, cik_otc, live, research)
+    assert et["is_major_us_exchange_current"] is True and sync.universe_flags(et) == []
+    assert otc["is_major_us_exchange_current"] is False
+    assert sync.universe_flags(otc) == ["fpi_forms_20f_6k", "not_major_us_exchange"]
+    assert calls == []
+
+
+def test_submissions_ttl_refreshes_into_live_never_research(tmp_path: Path) -> None:
+    import os
+    import time
+
+    research, live = tmp_path / "research", tmp_path / "live"
+    research.mkdir()
+    cik = "0001815442"
+    rpath = research / f"CIK{cik}.json"
+    rpath.write_text(json.dumps(_sub("OLD NAME", ["Nasdaq"])))
+    now = time.time()
+    old = now - 40 * 86400
+    os.utime(rpath, (old, old))
+    before = rpath.read_bytes()
+    calls: list[str] = []
+    with no_network_guard() as guard:
+        c = _sub_client(live, _sub("KYMERA THERAPEUTICS", ["Nasdaq"]), calls)
+        # fresh enough under a 60-day TTL: research cache, no request
+        assert sync.resolve_submissions(c, cik, live, research, 60, now) == (rpath,
+                                                                            "research_cache")
+        assert calls == []
+        # stale under the default 30 days: refreshed into data/live/submissions/ only
+        meta = sync.issuer_metadata(c, cik, live, research, 30, now)
+        assert meta["submissions_source"] == "network_refresh"
+        assert meta["edgar_name"] == "KYMERA THERAPEUTICS"
+        assert len(calls) == 1 and calls[0].endswith(f"/submissions/CIK{cik}.json")
+        assert rpath.read_bytes() == before and rpath.stat().st_mtime == pytest.approx(old)
+        lpath = live / "submissions" / f"CIK{cik}.json"
+        assert json.loads(lpath.read_bytes())["name"] == "KYMERA THERAPEUTICS"
+        # the refreshed live copy is now fresh: no new request
+        assert sync.resolve_submissions(c, cik, live, research, 30, now) == (lpath, "live_cache")
+        assert len(calls) == 1
+        # stale live copy + failed refresh -> newest stale copy, labelled, never guessed
+        os.utime(lpath, (old + 86400, old + 86400))
+        c404 = _sub_client(live, None, calls)
+        assert sync.resolve_submissions(c404, cik, live, research, 30, now) == (
+            lpath, "stale_live_cache")
+        assert sync.universe_flags({"submissions_source": "stale_live_cache",
+                                    "edgar_exchanges": ["Nasdaq"],
+                                    "is_major_us_exchange_current": True}) == []
+        assert sync.resolve_submissions(c404, "0000000042", live, research, 30, now) == (
+            None, "failed_http_404")
+    assert guard["attempts"] == 0
+    assert sync.build_parser().parse_args([]).submissions_max_age_days == 30
+    assert sync.build_parser().parse_args(
+        ["--submissions-max-age-days", "7"]).submissions_max_age_days == 7
+
+
+def test_api_exclude_fpi(synced: dict[str, Any], tmp_path: Path) -> None:
+    import shutil
+
+    serving = tmp_path / "serving"
+    shutil.copytree(synced["serving"], serving)
+    cl = pl.read_parquet(serving / "clusters.parquet").with_columns(
+        is_fpi=pl.when(pl.col("issuer_cik").is_in([B, D])).then(True)
+        .otherwise(pl.col("is_fpi")))
+    cl.write_parquet(serving / "clusters.parquet")
+    c = TestClient(create_app(serving))
+    allc = c.get("/api/radar/clusters").json()["items"]
+    assert B in {i["issuer_cik"] for i in allc}
+    assert all("is_fpi" in i for i in allc)
+    assert next(i for i in allc if i["issuer_cik"] == B)["is_fpi"] is True
+    no_fpi = c.get("/api/radar/clusters", params={"exclude_fpi": "true"}).json()["items"]
+    assert {i["issuer_cik"] for i in allc} - {i["issuer_cik"] for i in no_fpi} == {B}
+    assert c.get("/api/radar/singles", params={"q": "delta"}).json()["total"] == 1
+    assert c.get("/api/radar/singles", params={"q": "delta", "exclude_fpi": "true"}).json()[
+        "total"] == 0
+    assert c.get("/api/radar/clusters", params={"exclude_fpi": "maybe"}).status_code == 422
+
+
+# ----------------------------------------------------------------------------
+# T6 web MVP served by FastAPI (/ + /static) next to /api/* and /health
+# ----------------------------------------------------------------------------
+
+
+def test_web_index_and_static_served_with_api(api: TestClient) -> None:
+    r = api.get("/")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    assert '<script type="module" src="/static/app.js">' in r.text
+    assert 'href="/static/styles.css"' in r.text
+    js = api.get("/static/app.js")
+    assert js.status_code == 200 and "javascript" in js.headers["content-type"]
+    assert "/api/radar/clusters" in js.text and "exclude_fpi" in js.text
+    css = api.get("/static/styles.css")
+    assert css.status_code == 200 and css.headers["content-type"].startswith("text/css")
+    assert "tabular-nums" in css.text
+    assert api.get("/static/missing.js").status_code == 404
+    # API routes are untouched by the static mount
+    assert api.get("/health").headers["content-type"].startswith("application/json")
+    assert api.get("/api/radar/clusters").json()["total"] >= 3
+    assert api.get("/api/stats/funnel").status_code == 200
+    assert api.post("/").status_code == 405
+
+
+def test_web_js_never_links_outside_sec_or_uses_market_data() -> None:
+    from insider_intel.api.app import DEFAULT_WEB_DIR
+
+    js = (DEFAULT_WEB_DIR / "app.js").read_text(encoding="utf-8")
+    hosts = set(re.findall(r"https?://([a-z0-9.-]+)", js))
+    assert hosts <= {"www.sec.gov", "data.sec.gov"}, hosts
+    assert "yfinance" not in js.lower() and "_score" not in js.lower()
+
+
+def test_api_without_web_dir_keeps_api(tmp_path: Path, synced: dict[str, Any]) -> None:
+    c = TestClient(create_app(synced["serving"], web_dir=tmp_path / "no_web"))
+    assert c.get("/").status_code == 404
+    assert c.get("/static/app.js").status_code == 404
+    assert c.get("/health").json()["status"] == "ok"

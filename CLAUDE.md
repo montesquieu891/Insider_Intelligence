@@ -15,7 +15,17 @@ Este archivo define las reglas de gobierno, restricciones regulatorias y estánd
 
 ## 2. Fase Actual y Restricciones de Alcance (Anti-Overengineering)
 
-**Fase activa:** `Fase 5 (T5) — Monitor Incremental de SEC EDGAR y API de Producto (MVP)`.
+**Fase activa:** `Fase 6 (T6) — MVP Web completado` (tag anotado `t6-mvp-v1`). Sin nuevo alcance hasta orden explícita.
+
+*Fase 6 (T6) — MVP Web (2026-12-02):* SPA sin build (`web/index.html`, `web/styles.css`, `web/app.js` como ES module, sin frameworks ni dependencias JS) servida por la misma FastAPI: `GET /` → `web/index.html` y `/static/*` → `web/` (override `INSIDER_INTEL_WEB_DIR`). La SPA sólo consume `/health` y `/api/*` (base configurable en `<meta name="api-base">`), así que puede desacoplarse a otro host (p. ej. Vercel) sin tocar la API. Vistas por hash: `#/radar` (4 niveles + filtros `q`, `c_level_only`, `exclude_fpi`, `min_usd`), `#/company/{issuer_cik}` (dossier: clusters, compras limpias L5 y ruido filtrado con `exclusion_reasons` + evidencia literal), `#/insider/{owner_cik}` y `#/funnel` (embudo en barras CSS + nota metodológica honesta). Todo texto de EDGAR se escapa; sólo se enlaza a `www.sec.gov` / `data.sec.gov`. Levantar: `uvicorn insider_intel.api.app:app --port 8000` → `http://localhost:8000`.
+
+**Reglas sólo de producto (T6, viven exclusivamente en `src/insider_intel/live/`; no tocan el parser `v3`, `market/edgar_master.py`, `lakehouse/`, `quant/` ni el protocolo, y nunca alimentan la investigación 2016–2022):**
+- `live_public_offering_override` (`live/rules.py`): motivo `public_offering_live` (nivel L4) si una footnote de transacción **o** de tenencia posterior contiene `price to the public`, `public offering`, `underwriting agreement` o `underwritten offering` (caso `KYMR`, USD 625M de fondos Baker Bros. en una oferta suscrita).
+- `LIVE_MAJOR_US_EXCHANGES` (`live/rules.py`) = `MAJOR_US_EXCHANGES` de investigación (2016–2022, congelado) + `TXSE` (Texas Stock Exchange, caso `ET`). `issuer_metadata` recalcula `is_major_us_exchange_current` con esta lista.
+- Frescura de `submissions` (`live/sync.py --submissions-max-age-days`, default 30): un JSON cacheado (`data/raw/submissions/` o `data/live/submissions/`) más viejo que el TTL por `mtime` se refresca **sólo** en `data/live/submissions/`; `data/raw/submissions/` nunca se sobrescribe. Si el refresh falla se usa la copia vieja etiquetada `stale_*`.
+- API: `exclude_fpi` (default `false`) en `/api/radar/clusters` y `/api/radar/singles`; `is_fpi` siempre viaja en la respuesta (FPI desconocido no se oculta).
+
+*Fase 5 (T5) cerrada (2026-12-02, tag anotado `t5-live-api-baseline`):* monitor incremental EDGAR (`live/`) + API REST de sólo lectura (`api/app.py`).
 
 *Fase 4 (T4) cerrada (2026-12-02, tag anotado `t4-insample-complete` sobre `25143df`):* motor de eventos point-in-time (T4a, `docs/t4a_events_audit.md`), piloto 2019 + 2022 (`docs/t4b_empirical_results_pilot.md`) y serie in-sample contigua 2016–2022 con la Enmienda 03d (`docs/t4b_empirical_results_2016_2022.md`: ninguno de los 4 alfas primarios distinto de cero a FWER 5 %). El holdout `>= 2023q1` sigue cerrado para investigación: la evaluación out-of-sample corre una sola vez y con el protocolo sin cambios (§7 del protocolo).
 
@@ -54,7 +64,7 @@ Este archivo define las reglas de gobierno, restricciones regulatorias y estánd
 
 ### PROHIBIDO en la fase actual (no crear ni configurar hasta orden explícita):
 - NO crear bases de datos PostgreSQL, ORM, migraciones ni contenedores Docker.
-- NO crear dashboards ni frontends (sin Streamlit ni React). **Excepción T5 (orden del 2026-12-02):** una API REST mínima de **sólo lectura** en FastAPI (`src/insider_intel/api/app.py`) que sirve las tablas de `data/live/serving/`; sin escritura, sin autenticación de usuarios y sin base de datos.
+- NO crear dashboards ni frontends adicionales (sin Streamlit ni React). **Excepción T5 (orden del 2026-12-02):** una API REST mínima de **sólo lectura** en FastAPI (`src/insider_intel/api/app.py`) que sirve las tablas de `data/live/serving/`; sin escritura, sin autenticación de usuarios y sin base de datos. **Excepción T6 (orden del 2026-12-02):** el MVP web estático de `web/` (HTML + CSS + JS ES modules, sin build ni dependencias), servido por esa misma API; sin scores, sin precios de mercado y sin promesas de rendimiento.
 - NO escribir modelos de Machine Learning, scores heurísticos compuestos ni backtesters (la API de T5 tampoco expone scores: sólo niveles por reglas transparentes).
 - Pre-registro cerrado (03 + 03a + 03b + 03c): en T4a el motor de eventos usa precios sólo para filtros *ex-ante*. T4b (orden explícita del 2026-12-01) habilita retornos, BHAR y CTPR **sólo** sobre eventos in-sample con datos de mercado < 2023-01-01: el piloto congelado 2019 + 2022 (`python -m insider_intel.quant.evaluate`) y, por orden del 2026-12-02 y la Enmienda 03d, la serie contigua 2016–2022 (`--quarters 2016q1 … 2022q4 --events-dir data/processed/quant/is_2016_2022`); NUNCA sobre el holdout, sin ajustar umbrales tras ver resultados y sin modelos de ML.
 - NO crear carpetas vacías especulativas ni paquetes sin uso inmediato.
@@ -69,6 +79,7 @@ Este archivo define las reglas de gobierno, restricciones regulatorias y estánd
 - **Datos analíticos:** `duckdb`, `polars` (o `pyarrow`) sobre archivos `Parquet` locales.
 - **Testing y calidad:** `pytest`, `ruff`.
 - **Capa de servicio (T5):** `fastapi` + `uvicorn` (API de sólo lectura sobre Parquet de `data/live/serving/`).
+- **Interfaz web (T6):** HTML semántico + CSS + JavaScript ES modules en `web/`, servidos por FastAPI (`/` y `/static`); sin bundler, sin framework y sin CDN.
 
 ### Estructura de repositorio permitida
 ```text
@@ -91,7 +102,8 @@ insider-intelligence/
 │       ├── market/        # T3: factores Kenneth French, Security Master EDGAR, precios y validación
 │       ├── quant/         # T4: motor de eventos point-in-time, universo ex-ante, auditoría de deslistados
 │       ├── live/          # T5: monitor incremental EDGAR (daily-index + Atom) -> data/live/serving/
-│       └── api/           # T5: API REST de sólo lectura (FastAPI) sobre data/live/serving/
+│       └── api/           # T5: API REST de sólo lectura (FastAPI) sobre data/live/serving/ (+ sirve web/)
+├── web/                   # T6: SPA estática del MVP (index.html, styles.css, app.js)
 └── tests/
 
 ```

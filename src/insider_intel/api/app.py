@@ -2,12 +2,16 @@
 
 Run locally:
     uvicorn insider_intel.api.app:app --reload --port 8000
+    # T6 web MVP at http://localhost:8000/ (static files of ``web/`` under ``/static``)
 
 Design:
 - Read-only: only ``GET`` routes; tables are read with Polars from ``data/live/serving/``
   (override with ``INSIDER_INTEL_SERVING_DIR``) and reloaded when ``sync_meta.json`` changes.
 - No scores: every item exposes the literal rule of its tier, its buyers, the evidence of each
   exclusion and the official SEC URLs. No market prices are served (EDGAR data only).
+- T6: ``GET /`` serves ``web/index.html`` and ``/static`` serves ``web/`` (override with
+  ``INSIDER_INTEL_WEB_DIR``). The SPA only calls the ``/api/*`` and ``/health`` routes, so it can
+  be moved to another host (e.g. Vercel) without touching the API.
 - CORS for local development and Vercel previews (``INSIDER_INTEL_CORS_ORIGINS`` adds origins,
   comma-separated).
 """
@@ -25,11 +29,15 @@ import polars as pl
 from fastapi import FastAPI, HTTPException, Query
 from fastapi import Path as PathParam
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
+from insider_intel.edgar.client import PROJECT_ROOT
 from insider_intel.live import LIVE_ROOT
 from insider_intel.live.sync import EDGAR_COMPANY_URL, SERVING_DIRNAME, SERVING_TABLES
 
 DEFAULT_SERVING_DIR = LIVE_ROOT / SERVING_DIRNAME
+DEFAULT_WEB_DIR = PROJECT_ROOT / "web"
 STALE_AFTER_HOURS = 48
 DEFAULT_CORS_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000",
                         "http://localhost:5173", "http://127.0.0.1:5173")
@@ -103,11 +111,14 @@ def _days(df: pl.DataFrame, meta: dict[str, Any], days: int | None) -> pl.DataFr
 
 
 def _cluster_filters(df: pl.DataFrame, meta: dict[str, Any], *, min_usd: float | None,
-                     c_level_only: bool, days: int | None, q: str | None) -> pl.DataFrame:
+                     c_level_only: bool, days: int | None, q: str | None,
+                     exclude_fpi: bool = False) -> pl.DataFrame:
     if min_usd is not None:
         df = df.filter(pl.col("total_usd") >= min_usd)
     if c_level_only:
         df = df.filter(pl.col("has_c_level"))
+    if exclude_fpi:  # unknown FPI status (submissions unavailable) is kept, never guessed
+        df = df.filter(~pl.col("is_fpi").fill_null(False))
     return _search(_days(df, meta, days), q)
 
 
@@ -115,12 +126,13 @@ def _sorted(df: pl.DataFrame, sort: str, order: str) -> pl.DataFrame:
     return df.sort([sort, "cluster_id"], descending=[order == "desc", False], nulls_last=True)
 
 
-def create_app(serving_dir: Path | None = None) -> FastAPI:
+def create_app(serving_dir: Path | None = None, web_dir: Path | None = None) -> FastAPI:
     serving = Path(serving_dir or os.environ.get("INSIDER_INTEL_SERVING_DIR")
                    or DEFAULT_SERVING_DIR)
+    web = Path(web_dir or os.environ.get("INSIDER_INTEL_WEB_DIR") or DEFAULT_WEB_DIR)
     store = Store(serving)
     app = FastAPI(title="Insider Intelligence — T5 live API",
-                  version="0.1.0",
+                  version="0.2.0",
                   description="Read-only, rule-based view of current SEC Form 4 open-market "
                               "purchases (EDGAR data only, no scores, no market prices).")
     extra = [o.strip() for o in os.environ.get("INSIDER_INTEL_CORS_ORIGINS", "").split(",")
@@ -181,6 +193,7 @@ def create_app(serving_dir: Path | None = None) -> FastAPI:
         c_level_only: bool = False,
         days: int | None = Query(None, ge=1, le=366),
         q: str | None = Query(None, max_length=100),
+        exclude_fpi: bool = False,
         sort: Literal[CLUSTER_SORTS] = "trigger_acceptance_utc",  # type: ignore[valid-type]
         order: Literal["asc", "desc"] = "desc",
         limit: int = Query(50, ge=1, le=500),
@@ -190,7 +203,7 @@ def create_app(serving_dir: Path | None = None) -> FastAPI:
         tiers = tier or list(CLUSTER_TIERS)
         df = t["clusters"].filter(pl.col("tier").is_in(tiers))
         df = _cluster_filters(df, meta, min_usd=min_usd, c_level_only=c_level_only, days=days,
-                              q=q)
+                              q=q, exclude_fpi=exclude_fpi)
         return {"tiers": tiers, **_page(_sorted(df, sort, order), limit, offset)}
 
     @app.get("/api/radar/singles")
@@ -199,6 +212,7 @@ def create_app(serving_dir: Path | None = None) -> FastAPI:
         c_level_only: bool = False,
         days: int | None = Query(None, ge=1, le=366),
         q: str | None = Query(None, max_length=100),
+        exclude_fpi: bool = False,
         sort: Literal[SINGLE_SORTS] = "trigger_acceptance_utc",  # type: ignore[valid-type]
         order: Literal["asc", "desc"] = "desc",
         limit: int = Query(50, ge=1, le=500),
@@ -207,7 +221,7 @@ def create_app(serving_dir: Path | None = None) -> FastAPI:
         meta, t = store.require()
         df = t["clusters"].filter(pl.col("tier") == "large_single_buy")
         df = _cluster_filters(df, meta, min_usd=min_usd, c_level_only=c_level_only, days=days,
-                              q=q)
+                              q=q, exclude_fpi=exclude_fpi)
         return _page(_sorted(df, sort, order), limit, offset)
 
     @app.get("/api/companies/{issuer_cik}")
@@ -243,6 +257,23 @@ def create_app(serving_dir: Path | None = None) -> FastAPI:
             "excluded_purchases": _records(tx.filter(~pl.col("passed_l5_clean"))),
             "sec_links": {"edgar_owner_filings": EDGAR_COMPANY_URL.format(cik=cik)},
         }
+
+    # ---- T6 web MVP (static SPA; registered after /api/* and /health) ----------------------
+    if (web / "index.html").is_file():
+        app.mount("/static", StaticFiles(directory=web), name="static")
+
+        @app.middleware("http")
+        async def revalidate_static(request: Any, call_next: Any) -> Any:
+            # Unbundled ES modules: always revalidate (ETag) so a deploy is never half-cached.
+            response = await call_next(request)
+            if request.url.path.startswith("/static/"):
+                response.headers["Cache-Control"] = "no-cache"
+            return response
+
+        @app.get("/", include_in_schema=False)
+        def index() -> FileResponse:
+            return FileResponse(web / "index.html", media_type="text/html",
+                                headers={"Cache-Control": "no-cache"})
 
     return app
 

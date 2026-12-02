@@ -3,6 +3,7 @@
 Usage:
     python -m insider_intel.live.sync --days 10 [--intraday] [--limit N] [--workers 4]
         [--rate 6] [--end-date YYYY-MM-DD] [--index-kind master|form]
+        [--submissions-max-age-days 30]
 
 Pipeline (100 % resumable: every SEC resource is cached as-filed under ``data/live/``):
 
@@ -14,7 +15,11 @@ Pipeline (100 % resumable: every SEC resource is cached as-filed under ``data/li
    parse it with the FROZEN v3 parser. Filings without any non-derivative ``P`` row are
    dropped in memory after being counted (the raw file stays cached so re-runs are offline).
 3. Issuer metadata from ``submissions/CIK{cik10}.json``: first the research cache
-   ``data/raw/submissions/`` (read-only), else ``data/live/submissions/`` (fetched if missing).
+   ``data/raw/submissions/`` (read-only), else ``data/live/submissions/``. A cached JSON older
+   than ``--submissions-max-age-days`` (file ``mtime``) is refreshed from ``data.sec.gov`` into
+   ``data/live/submissions/`` only (the research cache is never overwritten); if the refresh
+   fails, the stale copy is used and labelled ``stale_*``. Exchanges are re-evaluated with the
+   product list ``rules.LIVE_MAJOR_US_EXCHANGES`` (adds ``TXSE``).
 4. Transparent funnel (``rules.py``): L0 -> L5, common equity, ``0 <= lag <= 15`` and the 4/A
    bitemporal resolution (``quant/bitemporal.py``); every discarded P row keeps literal
    ``exclusion_reasons`` + evidence.
@@ -70,6 +75,7 @@ DEFAULT_DAYS = 10
 DEFAULT_WORKERS = 4
 MAX_WORKERS = 8
 DEFAULT_RATE = 6.0
+DEFAULT_SUBMISSIONS_MAX_AGE_DAYS = 30
 MAX_LIVE_RATE = 6.0  # T5 Fair Access ceiling (stricter than the research 8 req/s hard cap)
 PERMANENT_STATUS = frozenset({400, 403, 404, 410})
 RESEARCH_SUBMISSIONS_DIR = DEFAULT_CACHE_ROOT / "submissions"
@@ -165,32 +171,69 @@ _META_FIELDS = ("edgar_name", "entity_type", "sic", "sic_description", "edgar_ex
                 "is_fund_or_bdc_edgar", "fund_bdc_evidence")
 
 
-def issuer_metadata(client: SecClient, cik: str, live_root: Path,
-                    research_dir: Path = RESEARCH_SUBMISSIONS_DIR) -> dict[str, Any]:
-    rel = f"submissions/CIK{cik}.json"
+def _age_days(path: Path, now: float) -> float:
+    return (now - path.stat().st_mtime) / 86400
+
+
+def _write_atomic(path: Path, content: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".part")
+    tmp.write_bytes(content)
+    os.replace(tmp, path)
+
+
+def resolve_submissions(client: SecClient, cik: str, live_root: Path,
+                        research_dir: Path = RESEARCH_SUBMISSIONS_DIR,
+                        max_age_days: float = DEFAULT_SUBMISSIONS_MAX_AGE_DAYS,
+                        now: float | None = None) -> tuple[Path | None, str]:
+    """Pick the submissions JSON of ``cik``: fresh research cache -> fresh live cache -> network
+    (written ONLY to ``live_root/submissions/``) -> stale copy if the refresh failed."""
+    now = _time.time() if now is None else now
     research = research_dir / f"CIK{cik}.json"
-    if research.is_file():
-        path, source = research, "research_cache"
-    else:
-        source = "live_cache" if (live_root / rel).is_file() else "network"
-        try:
-            path = client.fetch(SUBMISSIONS_URL.format(cik=cik), rel)
-        except SecHttpError as exc:
-            return {"submissions_source": f"failed_http_{exc.status_code or 'transport'}"}
+    live = live_root / "submissions" / f"CIK{cik}.json"
+    stale: tuple[Path, str] | None = None
+    for path, label in ((research, "research_cache"), (live, "live_cache")):
+        if path.is_file():
+            if _age_days(path, now) <= max_age_days:
+                return path, label
+            if stale is None or path.stat().st_mtime > stale[0].stat().st_mtime:
+                stale = (path, f"stale_{label}")  # keep the newest stale copy as fallback
+    url = SUBMISSIONS_URL.format(cik=cik)
+    try:
+        if stale is not None:  # refresh: bypass the immutable cache, write only under live/
+            _write_atomic(live, client.get_uncached(url))
+            return live, "network_refresh"
+        return client.fetch(url, f"submissions/CIK{cik}.json"), "network"
+    except SecHttpError as exc:
+        if stale is not None:
+            return stale
+        return None, f"failed_http_{exc.status_code or 'transport'}"
+
+
+def issuer_metadata(client: SecClient, cik: str, live_root: Path,
+                    research_dir: Path = RESEARCH_SUBMISSIONS_DIR,
+                    max_age_days: float = DEFAULT_SUBMISSIONS_MAX_AGE_DAYS,
+                    now: float | None = None) -> dict[str, Any]:
+    path, source = resolve_submissions(client, cik, live_root, research_dir, max_age_days, now)
+    if path is None:
+        return {"submissions_source": source}
     try:
         sub = json.loads(path.read_bytes())
         row = extract_master_row(sub, IssuerUniverse(cik))
     except (ValueError, TypeError, AttributeError, KeyError) as exc:
         return {"submissions_source": f"failed_json_{type(exc).__name__}"}
     out = {k: row.get(k) for k in _META_FIELDS}
+    # Product-only exchange list (adds TXSE); market/edgar_master.py stays frozen for research.
+    if out.get("edgar_exchanges") is not None:
+        out["is_major_us_exchange_current"] = rules.is_live_major_us_exchange(
+            out["edgar_exchanges"])
     out["submissions_source"] = source
     return out
 
 
 def universe_flags(meta: dict[str, Any]) -> list[str]:
     """Informative EDGAR flags (protocol §3 exclusions), shown next to a cluster, never hidden."""
-    if not str(meta.get("submissions_source", "")).endswith("cache") and \
-            meta.get("submissions_source") != "network":
+    if str(meta.get("submissions_source") or "failed").startswith("failed"):
         return ["submissions_unavailable"]
     flags = []
     if meta.get("is_fpi"):
@@ -671,7 +714,8 @@ def run(*, days: int = DEFAULT_DAYS, intraday: bool = False, limit: int | None =
         live_root: Path = LIVE_ROOT, end_date: date | None = None,
         today: date | None = None, index_kind: str = "master",
         client: SecClient | None = None,
-        research_submissions_dir: Path = RESEARCH_SUBMISSIONS_DIR) -> dict[str, Any]:
+        research_submissions_dir: Path = RESEARCH_SUBMISSIONS_DIR,
+        submissions_max_age_days: float = DEFAULT_SUBMISSIONS_MAX_AGE_DAYS) -> dict[str, Any]:
     t0 = _time.monotonic()
     started = datetime.now(UTC)
     live_root = check_live_root(Path(live_root))
@@ -679,6 +723,8 @@ def run(*, days: int = DEFAULT_DAYS, intraday: bool = False, limit: int | None =
         raise ValueError(f"rate must be in (0, {MAX_LIVE_RATE}] req/s")
     if not 1 <= workers <= MAX_WORKERS:
         raise ValueError(f"workers must be in [1, {MAX_WORKERS}]")
+    if submissions_max_age_days < 0:
+        raise ValueError("submissions_max_age_days must be >= 0")
     today = today or datetime.now(rules.ET).date()
     end = end_date or today
     dates = disc.window_dates(end, days)
@@ -730,8 +776,9 @@ def run(*, days: int = DEFAULT_DAYS, intraday: bool = False, limit: int | None =
         rows, owners_by_acc, audit = build_rows(results, window)
         issuers = sorted({x["issuer_cik"] for x in rows})
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            metas = list(pool.map(lambda c: issuer_metadata(client, c, live_root,
-                                                            research_submissions_dir), issuers))
+            metas = list(pool.map(lambda c: issuer_metadata(
+                client, c, live_root, research_submissions_dir, submissions_max_age_days),
+                issuers))
         issuer_meta = dict(zip(issuers, metas, strict=True))
         clusters, cluster_counts = detect_clusters(rows, owners_by_acc, issuer_meta)
         net = {"network_requests": client.network_requests, "cache_hits": client.cache_hits,
@@ -784,6 +831,7 @@ def run(*, days: int = DEFAULT_DAYS, intraday: bool = False, limit: int | None =
                           "unmatched_reasons": dict(audit.unmatched_reasons),
                           "rows_superseded": audit.rows_superseded},
         "submissions_sources": dict(Counter(m.get("submissions_source") for m in metas)),
+        "submissions_max_age_days": submissions_max_age_days,
         "parser_quality_events_p_filings": dict(quality.most_common()),
         "network": net, "rate_req_per_s": rate, "workers": workers, "limit": limit,
         "parser": {"version": PARSER_VERSION, "footnote_rules": RULES_VERSION},
@@ -793,7 +841,14 @@ def run(*, days: int = DEFAULT_DAYS, intraday: bool = False, limit: int | None =
                   "funnel_steps": rules.FUNNEL_LABELS,
                   "window_days": rules.WINDOW_DAYS, "max_lag_days": rules.MAX_LAG_DAYS,
                   "unit_min_usd": rules.UNIT_MIN_USD,
-                  "large_single_min_usd": rules.LARGE_SINGLE_MIN_USD},
+                  "large_single_min_usd": rules.LARGE_SINGLE_MIN_USD,
+                  "live_major_us_exchanges": sorted(rules.LIVE_MAJOR_US_EXCHANGES),
+                  "product_only_rules": {
+                      "public_offering_live": "frases literales (price to the public, public "
+                                              "offering, underwriting agreement, underwritten "
+                                              "offering) en footnotes de transacción o de "
+                                              "tenencia posterior; sólo capa de producto",
+                      "live_major_us_exchanges": "lista de investigación 2016-2022 + TXSE"}},
         "not_applied": ["off_market_price_flag (Enmienda 03a.2): requiere precios de mercado; "
                         "la capa T5 usa sólo montos declarados en los Form 4",
                         "universo invertible §3 (precio, ADDV, historia): requiere precios; "
@@ -821,6 +876,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="last calendar day of the window (default: today ET)")
     p.add_argument("--index-kind", choices=disc.INDEX_KINDS, default="master")
     p.add_argument("--live-root", type=Path, default=LIVE_ROOT)
+    p.add_argument("--submissions-max-age-days", type=float,
+                   default=DEFAULT_SUBMISSIONS_MAX_AGE_DAYS,
+                   help="refresh cached submissions JSON older than this (by mtime) into "
+                        "data/live/submissions/ (default %(default)s)")
     return p
 
 
@@ -832,7 +891,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         meta = run(days=args.days, intraday=args.intraday, limit=args.limit,
                    workers=args.workers, rate=args.rate, live_root=args.live_root,
-                   end_date=args.end_date, index_kind=args.index_kind)
+                   end_date=args.end_date, index_kind=args.index_kind,
+                   submissions_max_age_days=args.submissions_max_age_days)
     except (MissingUserAgentError, IsolationError, ValueError) as exc:
         log.error("%s", exc)
         return 2

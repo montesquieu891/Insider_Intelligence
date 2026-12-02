@@ -17,16 +17,29 @@ each with literal evidence (footnote text, checkbox raw value or field value).
 
 Not applied in T5: ``off_market_price_flag`` (03a.2) needs market prices, and the product layer
 uses only amounts declared in the Form 4.
+
+Product-only rules (T5/T6, live layer ONLY — the frozen v3 parser, ``market/edgar_master.py`` and
+the research funnel are untouched, and these rules never feed the 2016-2022 study):
+
+- ``public_offering_live`` (L4): literal underwritten / public-offering phrases (``price to the
+  public``, ``public offering``, ``underwriting agreement``, ``underwritten offering``) in the
+  transaction OR post-transaction-holding footnotes. v3 only reads ``initial public offering`` /
+  ``directed share program`` from holding footnotes, so a fund buying USD 625M in a follow-on
+  offering (KYMR, 2026-11) passed as a clean open-market purchase.
+- ``LIVE_MAJOR_US_EXCHANGES``: the research list (``MAJOR_US_EXCHANGE_NAMES``, valid for
+  2016-2022) plus exchanges operating in 2026 (``TXSE``, Texas Stock Exchange: Energy Transfer).
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import re
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from insider_intel.lakehouse.audit_pilot import is_c_level
+from insider_intel.market.edgar_master import MAJOR_US_EXCHANGES
 from insider_intel.market.security_class import is_common_equity_title
 from insider_intel.parsers.form4 import FilingMeta, NonDerivTransaction
 from insider_intel.quant import events as ev
@@ -39,6 +52,16 @@ LARGE_SINGLE_MIN_USD = 100_000.0
 CORPORATE_ROLES = frozenset({"officer_director", "ten_percent_and_insider"})
 PREMARKET_CUTOFF_ET = time(9, 0)
 MARKET_CLOSE_ET = time(16, 0)
+
+# Product-only: research MAJOR_US_EXCHANGES (2016-2022, frozen in market/edgar_master.py) plus
+# national exchanges operating in the live window.
+LIVE_EXTRA_EXCHANGES = frozenset({"TXSE"})
+LIVE_MAJOR_US_EXCHANGES = MAJOR_US_EXCHANGES | LIVE_EXTRA_EXCHANGES
+
+# Product-only: underwritten / public offering wording (case-insensitive, tolerant to spaces).
+PUBLIC_OFFERING_RE = re.compile(
+    r"price\s+to\s+the\s+public|underwritten\s+(?:public\s+)?offering|public\s+offering"
+    r"|underwriting\s+agreement", re.IGNORECASE)
 
 # reason -> (funnel step that it fails, human-readable label)
 REASONS: dict[str, tuple[str, str]] = {
@@ -58,6 +81,8 @@ REASONS: dict[str, tuple[str, str]] = {
     "no_discretion": ("L4", "Footnote: el reportante no tuvo discreción sobre la compra"),
     "private_placement_or_offering": ("L4", "Footnote: colocación privada u oferta (IPO, PIPE...)"),
     "units_or_nav": ("L4", "Footnote: unidades con warrants o compra a NAV"),
+    "public_offering_live": ("L4", "Footnote: compra en oferta pública suscrita (price to the "
+                                   "public, underwriting agreement...) — regla de producto"),
     "fractional_shares": ("L5", "Acciones fraccionarias (típico de planes sin footnote)"),
     "non_common_equity": ("common", "El título no es acción ordinaria (03a.1)"),
     "stale_gt_15d": ("fresh", "Presentado más de 15 días después de la transacción"),
@@ -101,6 +126,23 @@ def excerpt(text: str, n: int = 240) -> str:
     return t if len(t) <= n else t[: n - 1] + "…"
 
 
+def is_live_major_us_exchange(exchanges: Iterable[str] | None) -> bool:
+    return any(x.strip().upper() in LIVE_MAJOR_US_EXCHANGES for x in (exchanges or []) if x)
+
+
+def live_public_offering_override(tx: NonDerivTransaction) -> list[tuple[str, str, str]]:
+    """Product-only detector: ``(scope, matched phrase, footnote text)`` for every transaction or
+    post-holding footnote with public-offering wording (empty list = no match)."""
+    hits: list[tuple[str, str, str]] = []
+    for scope, texts in (("transaction", tx.transaction_footnote_texts),
+                         ("post_holding", tx.post_holding_footnote_texts)):
+        for text in texts:
+            m = PUBLIC_OFFERING_RE.search(text or "")
+            if m:
+                hits.append((scope, m.group(0), text))
+    return hits
+
+
 def row_reasons(tx: NonDerivTransaction, meta: FilingMeta) -> tuple[list[str], list[str]]:
     """Static reasons (everything but freshness / supersession) with literal evidence."""
     reasons: list[str] = []
@@ -133,6 +175,8 @@ def row_reasons(tx: NonDerivTransaction, meta: FilingMeta) -> tuple[list[str], l
     for flag, reason in FLAG_REASON.items():  # defensive: a flag is never silently dropped
         if getattr(tx.flags, flag) and reason not in reasons:
             add(reason, f"{flag}=True")
+    for scope, matched, text in live_public_offering_override(tx):
+        add("public_offering_live", f"[{scope}:footnote] «{matched}» — {excerpt(text)}")
     if meta.aff_10b5_one is True:
         add("10b5-1_checkbox", f"aff10b5One={meta.aff_10b5_one_raw!r}")
     if tx.is_fractional_shares is True:  # None (no shares) already fails L1

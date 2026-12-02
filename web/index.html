@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Empty = same origin (FastAPI). Set to the API URL when the SPA is hosted elsewhere. -->
+  <meta name="api-base" content="">
+  <meta name="description" content="Compras de insiders en SEC Form 4 filtradas por reglas publicadas, con enlace a cada filing oficial.">
+  <title>Insider Intelligence — Radar de compras de insiders (SEC Form 4)</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script>
+    // Apply the saved theme before first paint (no flash).
+    try {
+      const t = localStorage.getItem("ii-theme")
+        || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+      document.documentElement.dataset.theme = t;
+    } catch (_) { /* storage blocked: keep dark */ }
+  </script>
+  <script type="module" src="/static/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#view">Saltar al contenido</a>
+  <header class="masthead">
+    <div class="masthead__row">
+      <a class="brand" href="#/radar" aria-label="Insider Intelligence — Market Radar">
+        <span class="brand__mark" aria-hidden="true">II</span>
+        <span class="brand__name">Insider Intelligence</span>
+        <span class="brand__sub">SEC Form 4 · datos EDGAR</span>
+      </a>
+      <nav class="nav" aria-label="Secciones">
+        <a href="#/radar" data-nav="radar">Market Radar</a>
+        <a href="#/funnel" data-nav="funnel">Embudo y metodología</a>
+      </nav>
+      <button class="theme-toggle" type="button" id="theme-toggle" aria-label="Cambiar tema claro/oscuro">
+        <span aria-hidden="true">◐</span>
+      </button>
+    </div>
+    <div class="statusbar" id="statusbar" role="status" aria-live="polite">
+      <span class="statusbar__item muted">Cargando estado del sync…</span>
+    </div>
+  </header>
+
+  <main id="view" class="view" tabindex="-1" aria-live="polite"></main>
+
+  <footer class="footer">
+    <p>
+      Datos públicos de <a href="https://www.sec.gov/edgar/search/" rel="noopener" target="_blank">SEC EDGAR</a>
+      (Form 4 / 4/A): cada fila enlaza a su filing oficial. Niveles por reglas determinísticas publicadas,
+      sin scores ni precios de mercado. <strong>No es una recomendación de inversión</strong> ni una promesa de
+      rendimiento futuro.
+    </p>
+  </footer>
+</body>
+</html>
