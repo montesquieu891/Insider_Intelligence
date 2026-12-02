@@ -39,11 +39,14 @@ Este archivo define las reglas de gobierno, restricciones regulatorias y estánd
 **Enmienda 03c (2026-12-01, pre-T4b, escrita antes de calcular cualquier retorno):** § "Enmienda 03c" del protocolo. Fija la especificación de T4b: retorno total (dividendos vía `Adj Close / Close`), tramos anclados al cierre previo a `entry_date`, muralla literal del holdout (ningún precio ni factor >= 2023-01-01; eventos censurados), CTPR diario EW + ADDV-weighted (tope 10 %) con costos 0/20/50/100 bps y Deflated Sharpe, $M_2$ limpio (±30 sesiones sin ventana de >= 2 unidades) y emparejamiento sin capitalización, familia BH de §5.3 y cotas de supervivencia refinadas. La muestra 2019 + 2022 sigue siendo piloto (p-valores diagnósticos, no confirmatorios). Hash del protocolo con 03a + 03b + 03c:
   * `docs/03_preregistered_protocol.md` (+ 03a + 03b + 03c) — `0532b6cb3fb8ed53b8d5c50ceac818e521114fce04f7466572f0fc9fff46739d`
 
+**Enmienda 03d (2026-12-02, escrita antes de correr T4a/T4b sobre 2016–2022):** archivo aparte `docs/03d_amendment_insample_2016_2022.md` (el protocolo 03 + 03a + 03b + 03c no cambia). Amplía la muestra a la serie in-sample contigua `2016q1–2022q4` con la especificación 03c (eventos en `data/processed/quant/is_2016_2022/`, piloto congelado), generaliza `year_2022` a una dummy por año (base 2016), reemplaza la estabilidad 2019 vs. 2022 por coeficientes por año fuera de la familia y fija N = 26 para el Deflated Sharpe. Hash:
+  * `docs/03d_amendment_insample_2016_2022.md` — `fd9592ddd3c5d587b9b46ab4833c40b683d42596670a2b9d7715a171972af84c`
+
 ### PROHIBIDO en la fase actual (no crear ni configurar hasta orden explícita):
 - NO crear bases de datos PostgreSQL, ORM, migraciones ni contenedores Docker.
 - NO crear dashboards, frontends ni APIs web (sin Streamlit, FastAPI ni React).
 - NO escribir modelos de Machine Learning, scores heurísticos compuestos ni backtesters.
-- Pre-registro cerrado (03 + 03a + 03b + 03c): en T4a el motor de eventos usa precios sólo para filtros *ex-ante*. T4b (orden explícita del 2026-12-01) habilita retornos, BHAR y CTPR **sólo** sobre los eventos congelados in-sample 2019 + 2022 y con datos de mercado < 2023-01-01 (`python -m insider_intel.quant.evaluate`); NUNCA sobre el holdout, sin ajustar umbrales tras ver resultados y sin modelos de ML.
+- Pre-registro cerrado (03 + 03a + 03b + 03c): en T4a el motor de eventos usa precios sólo para filtros *ex-ante*. T4b (orden explícita del 2026-12-01) habilita retornos, BHAR y CTPR **sólo** sobre eventos in-sample con datos de mercado < 2023-01-01: el piloto congelado 2019 + 2022 (`python -m insider_intel.quant.evaluate`) y, por orden del 2026-12-02 y la Enmienda 03d, la serie contigua 2016–2022 (`--quarters 2016q1 … 2022q4 --events-dir data/processed/quant/is_2016_2022`); NUNCA sobre el holdout, sin ajustar umbrales tras ver resultados y sin modelos de ML.
 - NO crear carpetas vacías especulativas ni paquetes sin uso inmediato.
 
 ---

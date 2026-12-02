@@ -362,3 +362,81 @@ def test_t4b_units_run_offline() -> None:
                                                                           CAL))], "addv", 20)
     assert g["attempts"] == 0
     assert not math.isnan(inf.sharpe([0.01, 0.02, -0.01]))
+
+
+# ----------------------------------------------------------------------------
+# Amendment 03d: sample parameterization (pilot behaviour must stay identical)
+# ----------------------------------------------------------------------------
+
+
+def test_year_controls_reduce_to_pilot_and_generalize() -> None:
+    assert inc.CONTROLS == ("log_total_usd", "log_addv", "prior_ret_20d", "prior_ret_60d",
+                            "vol_60d", "year_2022")
+    assert inc.year_dummies((2022, 2019)) == ("year_2022",)
+    assert inc.controls_for(range(2016, 2023))[-6:] == tuple(
+        f"year_{y}" for y in range(2017, 2023))
+
+
+def test_add_match_vars_and_month_fe_drop_every_year_dummy() -> None:
+    rng = np.random.default_rng(7)
+    n = 120
+    years = [2016 + i % 3 for i in range(n)]
+    entry = [date(y, 1 + i % 12, 10) for i, y in enumerate(years)]
+    df = inc.add_match_vars(pl.DataFrame({
+        "event_id": [f"e{i}" for i in range(n)], "issuer_cik": [f"c{i % 30}" for i in range(n)],
+        "event_year": years, "entry_date": entry,
+        "total_usd": rng.uniform(1e4, 1e6, n), "addv_60d_usd": rng.uniform(1e5, 1e7, n),
+        "prior_ret_20d": rng.normal(0, .1, n), "prior_ret_60d": rng.normal(0, .1, n),
+        "vol_60d": rng.uniform(.01, .05, n), "is_cluster": (np.arange(n) % 2).astype(float),
+        "bhar_mkt_20": rng.normal(0, .1, n)}), (2016, 2017, 2018))
+    assert "year_2016" not in df.columns
+    assert df["year_2017"].sum() == years.count(2017)
+    assert df["year_2018"].sum() == years.count(2018)
+    ctl = inc.controls_for((2016, 2017, 2018))
+    plain = inc.regression(df, "bhar_mkt_20", "is_cluster", ctl)
+    fe = inc.regression(df, "bhar_mkt_20", "is_cluster", ctl, month_fe=True)
+    assert plain["n"] == fe["n"] == n
+    assert math.isfinite(fe["se_twoway"]) and math.isfinite(plain["se_twoway"])
+
+
+def test_subsets_build_one_set_per_year() -> None:
+    from insider_intel.quant import sensitivities as sens
+    p = pl.DataFrame({"is_investable_primary": [True] * 4, "price_ge_5": [True] * 4,
+                      "event_year": [2016, 2017, 2017, 2018], "has_c_level": [True] * 4,
+                      "only_directors": [False] * 4})
+    s = pl.DataFrame({"is_investable_primary": [True], "scenario": ["sens_2plus"]})
+    out = sens.subsets(p, s, (2016, 2017, 2018))
+    assert [out[f"year_{y}"].height for y in (2016, 2017, 2018)] == [1, 2, 1]
+    assert "year_2019" not in out
+    assert set(sens.subsets(p, s)) >= {"year_2019", "year_2022"}  # pilot default
+
+
+def test_sample_helpers_and_holdout_refusal() -> None:
+    from insider_intel.quant import evaluate as evl
+    qs = [f"{y}q{q}" for y in range(2016, 2023) for q in range(1, 5)]
+    assert evl.sample_years(qs) == tuple(range(2016, 2023))
+    assert evl.sample_label(range(2016, 2023)) == "2016–2022"  # noqa: RUF001
+    assert evl.sample_label((2019, 2022)) == "2019 + 2022"
+    assert evl.ctpr_sets((2019, 2022)) == evl.CTPR_SETS_EW
+    assert len(evl.ctpr_sets(range(2016, 2023))) == 5 + 7
+    assert evl.default_report(evl.QUARTERS) == evl.REPORT_PATH
+    assert evl.default_report(qs).name == "t4b_empirical_results_2016_2022.md"
+    with pytest.raises(ValueError):
+        evl.sample_years(["2022q4", "2023q1"])
+    assert evl.main(["--quarters", *qs]) == 2  # refuses to reuse the frozen pilot events dir
+    assert evl.main(["--quarters", "2023q1", "--events-dir", "x"]) == 2
+
+
+def test_year_tests_pilot_is_single_2022_minus_2019() -> None:
+    from insider_intel.quant import evaluate as evl
+    rng = np.random.default_rng(3)
+    n = 80
+    yrs = [2019 if i % 2 else 2022 for i in range(n)]
+    d = pl.DataFrame({"event_year": yrs, "bhar_mkt_20": rng.normal(0, .1, n),
+                      "issuer_cik": [f"c{i % 20}" for i in range(n)],
+                      "year_month": [f"{y}-{1 + i % 12:02d}" for i, y in enumerate(yrs)]})
+    t = evl.year_tests(d, 20)
+    assert [x["test_id"] for x in t] == ["year_2022_minus_2019_BHAR_H20"]
+    m = d["bhar_mkt_20"]
+    diff = m.filter(d["event_year"] == 2022).mean() - m.filter(d["event_year"] == 2019).mean()
+    assert t[0]["beta"] == pytest.approx(diff)

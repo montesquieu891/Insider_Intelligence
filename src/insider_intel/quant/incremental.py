@@ -30,8 +30,20 @@ CLEAN_SESSIONS = 30
 CALIPER_SD = 0.25
 MATCH_VARS = ("log_total_usd", "log_addv")
 BALANCE_VARS = ("log_total_usd", "log_addv", "prior_ret_20d", "prior_ret_60d", "vol_60d")
-CONTROLS = ("log_total_usd", "log_addv", "prior_ret_20d", "prior_ret_60d", "vol_60d",
-            "year_2022")
+BASE_CONTROLS = ("log_total_usd", "log_addv", "prior_ret_20d", "prior_ret_60d", "vol_60d")
+PILOT_YEARS = (2019, 2022)
+
+
+def year_dummies(years: Sequence[int]) -> tuple[str, ...]:
+    """One dummy per sample year except the first (Amendment 03d.2; pilot -> year_2022)."""
+    return tuple(f"year_{y}" for y in sorted(years)[1:])
+
+
+def controls_for(years: Sequence[int]) -> tuple[str, ...]:
+    return (*BASE_CONTROLS, *year_dummies(years))
+
+
+CONTROLS = controls_for(PILOT_YEARS)
 _BIG = 1e9
 
 
@@ -69,11 +81,12 @@ def clean_controls(controls: pl.DataFrame, windows: dict[str, list[tuple[date, d
     return controls.with_columns(pl.Series("contaminated_pm30", flags, dtype=pl.Boolean))
 
 
-def add_match_vars(df: pl.DataFrame) -> pl.DataFrame:
+def add_match_vars(df: pl.DataFrame, years: Sequence[int] = PILOT_YEARS) -> pl.DataFrame:
     return df.with_columns(
         pl.col("total_usd").log().alias("log_total_usd"),
         pl.col("addv_60d_usd").log().alias("log_addv"),
-        (pl.col("event_year") == 2022).cast(pl.Float64).alias("year_2022"),
+        *[(pl.col("event_year") == int(c[5:])).cast(pl.Float64).alias(c)
+          for c in year_dummies(years)],
         (pl.col("entry_date").dt.year().cast(pl.Utf8) + "q"
          + pl.col("entry_date").dt.quarter().cast(pl.Utf8)).alias("entry_quarter"),
         pl.col("entry_date").dt.strftime("%Y-%m").alias("year_month"),
@@ -167,10 +180,9 @@ def regression(df: pl.DataFrame, y: str, key: str, controls: Sequence[str] = CON
         ym = d["year_month"].to_numpy()
         X = np.column_stack([X] + [(ym == m).astype(float) for m in months])
         names += [f"fe_{m}" for m in months]
-        if "year_2022" in cols:  # collinear with month FE
-            j = names.index("year_2022")
-            X = np.delete(X, j, axis=1)
-            names.pop(j)
+        drop = [j for j, n in enumerate(names) if n.startswith("year_")]  # collinear with FE
+        X = np.delete(X, drop, axis=1)
+        names = [n for j, n in enumerate(names) if j not in drop]
     r = inf.ols_cluster(d[y].to_numpy(), X, names, [d["issuer_cik"].to_list(),
                                                     d["year_month"].to_list()])
     c = r.coef(key)

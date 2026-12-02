@@ -1,19 +1,23 @@
 # ruff: noqa: RUF001  (Spanish report text: typographic minus, en dash, alpha and times signs are intentional)
-"""T4b — research MVP on the frozen T4a events (in-sample 2019 + 2022, pilot).
+"""T4b — research MVP on frozen T4a events (pilot 2019 + 2022, or a contiguous in-sample).
 
 Usage:
-    python -m insider_intel.quant.evaluate
+    python -m insider_intel.quant.evaluate                      # pilot 2019 + 2022
+    python -m insider_intel.quant.evaluate --quarters 2016q1 ... 2022q4 \
+        --events-dir data/processed/quant/is_2016_2022           # Amendment 03d
 
-100 % offline (socket guard). Reads ``data/processed/quant/events_*.parquet``, the cached
+100 % offline (socket guard). Reads ``<events-dir>/events_*.parquet``, the cached
 prices ``data/raw/prices/`` (only bars < 2023-01-01, Amendment 03c.2), the Kenneth French
 daily factors and the lakehouse (to clean the M2 controls and read Form 4 prices of the
-missing events). Writes ``data/processed/quant/results/`` and
-``docs/t4b_empirical_results_pilot.md`` and appends to ``docs/trials_log.md``.
+missing events). Writes ``<events-dir>/results/`` and the report (pilot:
+``docs/t4b_empirical_results_pilot.md``; otherwise ``docs/t4b_empirical_results_<y0>_<y1>.md``)
+and appends to ``docs/trials_log.md``.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import logging
@@ -50,10 +54,36 @@ RESULTS_DIR = QUANT_DIR / "results"
 REPORT_PATH = PROJECT_ROOT / "docs" / "t4b_empirical_results_pilot.md"
 TRIALS_LOG = PROJECT_ROOT / "docs" / "trials_log.md"
 PROTOCOL = PROJECT_ROOT / "docs" / "03_preregistered_protocol.md"
+AMENDMENT_03D = PROJECT_ROOT / "docs" / "03d_amendment_insample_2016_2022.md"
 QUARTERS = ("2019q1", "2019q2", "2019q3", "2019q4", "2022q1", "2022q2", "2022q3", "2022q4")
 MAIN_H = (20, 60)
-CTPR_SETS_EW = ("primary", "s1_mat_b", "s2_with_identical", "s3_2plus", "price_ge_5",
-                "year_2019", "year_2022")
+BASE_SETS_EW = ("primary", "s1_mat_b", "s2_with_identical", "s3_2plus", "price_ge_5")
+CTPR_SETS_EW = (*BASE_SETS_EW, "year_2019", "year_2022")  # pilot
+
+
+def sample_years(quarters: Sequence[str]) -> tuple[int, ...]:
+    """Distinct years of the quarters; refuses the holdout (>= 2023)."""
+    years = sorted({int(q[:4]) for q in quarters})
+    if not years or years[-1] >= rt.HOLDOUT_WALL.year:
+        raise ValueError(f"quarters must be in-sample (< {rt.HOLDOUT_WALL.year}): {quarters}")
+    return tuple(years)
+
+
+def ctpr_sets(years: Sequence[int]) -> tuple[str, ...]:
+    return (*BASE_SETS_EW, *(f"year_{y}" for y in sorted(years)))
+
+
+def sample_label(years: Sequence[int]) -> str:
+    ys = sorted(years)
+    contiguous = ys == list(range(ys[0], ys[-1] + 1))
+    return f"{ys[0]}–{ys[-1]}" if contiguous and len(ys) > 2 else " + ".join(map(str, ys))
+
+
+def default_report(quarters: Sequence[str]) -> Path:
+    if tuple(quarters) == QUARTERS:
+        return REPORT_PATH
+    ys = sample_years(quarters)
+    return PROJECT_ROOT / "docs" / f"t4b_empirical_results_{ys[0]}_{ys[-1]}.md"
 EVENT_COLS = ("event_id", "scenario", "issuer_cik", "issuer_name", "ticker", "entry_date",
               "first_tx_date", "acceptance_datetime_et", "event_year", "has_c_level",
               "only_directors", "price_ge_5", "total_usd", "addv_60d_usd", "n_units")
@@ -122,10 +152,11 @@ def positions_for(df: pl.DataFrame, h: int, cache: dict[str, rt.PriceSeries | No
 
 
 def run_ctpr(sets: dict[str, pl.DataFrame], cache: dict[str, rt.PriceSeries | None],
-             cal: ev.MarketCalendar, ff: pl.DataFrame) -> dict[str, Any]:
+             cal: ev.MarketCalendar, ff: pl.DataFrame,
+             sets_ew: Sequence[str] = CTPR_SETS_EW) -> dict[str, Any]:
     regs, costs, daily, gross_excess = [], [], [], {}
     configs = [("primary", "ew"), ("primary", "addv")] + [
-        (k, "ew") for k in CTPR_SETS_EW if k != "primary"]
+        (k, "ew") for k in sets_ew if k != "primary"]
     for name, wt in configs:
         for h in MAIN_H:
             pos = positions_for(sets[name], h, cache, cal)
@@ -168,9 +199,9 @@ def run_ctpr(sets: dict[str, pl.DataFrame], cache: dict[str, rt.PriceSeries | No
 # ----------------------------------------------------------------------------
 
 
-def load_purchases() -> tuple[list[ev.Purchase], ev.Inputs]:
-    inp = ev.load_inputs(LAKEHOUSE_ROOT, QUARTERS)
-    p, _, _ = ev.build_purchases(inp, QUARTERS, ev.load_off_market(), bitemporal=True,
+def load_purchases(quarters: Sequence[str] = QUARTERS) -> tuple[list[ev.Purchase], ev.Inputs]:
+    inp = ev.load_inputs(LAKEHOUSE_ROOT, list(quarters))
+    p, _, _ = ev.build_purchases(inp, list(quarters), ev.load_off_market(), bitemporal=True,
                                  drop_off_market=True)
     return [x for x in p if x.superseded_at is None], inp
 
@@ -192,15 +223,16 @@ def avg_form4_price(row_keys: Sequence[str], rows_by_key: dict[str, tuple[str, s
 
 
 def run_incremental(rets: pl.DataFrame, controls_all: pl.DataFrame, primary_inv: pl.DataFrame,
-                    purchases: list[ev.Purchase], inp: ev.Inputs, cal: ev.MarketCalendar
-                    ) -> dict[str, Any]:
+                    purchases: list[ev.Purchase], inp: ev.Inputs, cal: ev.MarketCalendar,
+                    years: Sequence[int] = inc.PILOT_YEARS) -> dict[str, Any]:
     windows = inc.multi_unit_windows(purchases, inp.owners_by_acc)
     ctrl = controls_all.filter(pl.col("is_investable_primary"))
     ctrl = inc.clean_controls(ctrl, windows, cal)
     feat = rets.select("event_id", "prior_ret_20d", "prior_ret_60d", "vol_60d",
                        *[f"bhar_mkt_{h}" for h in rt.HORIZONS])
-    t = inc.add_match_vars(primary_inv.join(feat, on="event_id", how="left"))
-    c_all = inc.add_match_vars(ctrl.join(feat, on="event_id", how="left"))
+    t = inc.add_match_vars(primary_inv.join(feat, on="event_id", how="left"), years)
+    c_all = inc.add_match_vars(ctrl.join(feat, on="event_id", how="left"), years)
+    controls = inc.controls_for(years)
     c = c_all.filter(~pl.col("contaminated_pm30"))
     res: dict[str, Any] = {"n_controls_investable": ctrl.height,
                            "n_controls_contaminated": int(ctrl["contaminated_pm30"].sum()),
@@ -224,22 +256,30 @@ def run_incremental(rets: pl.DataFrame, controls_all: pl.DataFrame, primary_inv:
     regs = []
     for h in MAIN_H:
         for fe in (False, True):
-            regs.append(inc.regression(pooled, f"bhar_mkt_{h}", "is_cluster", month_fe=fe))
+            regs.append(inc.regression(pooled, f"bhar_mkt_{h}", "is_cluster", controls,
+                                       month_fe=fe))
     res["regs"] = pl.DataFrame(regs)
     h3 = t.filter(pl.col("has_c_level") | pl.col("only_directors")).with_columns(
         pl.col("has_c_level").cast(pl.Float64).alias("c_level"))
-    res["h3"] = pl.DataFrame([inc.regression(h3, f"bhar_mkt_{h}", "c_level") for h in MAIN_H])
+    res["h3"] = pl.DataFrame([inc.regression(h3, f"bhar_mkt_{h}", "c_level", controls)
+                              for h in MAIN_H])
     res["treated"], res["controls_clean"], res["controls_all"] = t, c, c_all
     return res
 
 
-def year_test(primary_rets: pl.DataFrame, h: int) -> dict[str, Any]:
+def year_tests(primary_rets: pl.DataFrame, h: int, years: Sequence[int] = inc.PILOT_YEARS
+               ) -> list[dict[str, Any]]:
+    """BHAR on year dummies (first sample year = base), 2-way clustered (Amendment 03d.3).
+    Pilot: the single 2022-minus-2019 test of 03c.5."""
     d = primary_rets.filter(pl.col(f"bhar_mkt_{h}").is_not_null())
-    X = np.column_stack([np.ones(d.height), (d["event_year"] == 2022).cast(pl.Float64)
-                         .to_numpy()])
-    r = inf.ols_cluster(d[f"bhar_mkt_{h}"].to_numpy(), X, ["const", "year_2022"],
+    dums = inc.year_dummies(years)
+    X = np.column_stack([np.ones(d.height)] + [(d["event_year"] == int(c[5:]))
+                                               .cast(pl.Float64).to_numpy() for c in dums])
+    r = inf.ols_cluster(d[f"bhar_mkt_{h}"].to_numpy(), X, ["const", *dums],
                         [d["issuer_cik"].to_list(), d["year_month"].to_list()])
-    return r.coef("year_2022")
+    base = sorted(years)[0]
+    return [{"test_id": f"{c}_minus_{base}_BHAR_H{h}", "n": d.height, **r.coef(c)}
+            for c in dums]
 
 
 # ----------------------------------------------------------------------------
@@ -256,7 +296,7 @@ def git_head() -> str:
 
 
 def append_trials_log(configs: list[str], n_trials: int, protocol_hash: str,
-                      path: Path = TRIALS_LOG) -> str:
+                      path: Path = TRIALS_LOG, sample: str = "2019 + 2022") -> str:
     h = hashlib.sha256("\n".join(sorted(configs)).encode()).hexdigest()[:16]
     now = datetime.now().astimezone().isoformat(timespec="seconds")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -271,7 +311,8 @@ def append_trials_log(configs: list[str], n_trials: int, protocol_hash: str,
     if f"config `{h}`" not in text:
         add.append(f"\n## Conjunto de configuraciones `{h}` (T4b)\n\n"
                    + "\n".join(f"- {c}" for c in sorted(configs)) + "\n")
-    add.append(f"\n- {now} · T4b `evaluate` · config `{h}` · N portafolios brutos = {n_trials}"
+    add.append(f"\n- {now} · T4b `evaluate` · muestra {sample} · config `{h}` · "
+               f"N portafolios brutos = {n_trials}"
                f" · commit `{git_head()[:12]}` · protocolo `{protocol_hash[:16]}`\n")
     with path.open("a", encoding="utf-8") as fh:
         fh.write("".join(add))
@@ -284,19 +325,25 @@ def append_trials_log(configs: list[str], n_trials: int, protocol_hash: str,
 
 
 def run(out_dir: Path = RESULTS_DIR, report_path: Path = REPORT_PATH,
-        trials_log: Path = TRIALS_LOG) -> dict[str, Any]:
+        trials_log: Path = TRIALS_LOG, quarters: Sequence[str] = QUARTERS,
+        events_dir: Path = QUANT_DIR) -> dict[str, Any]:
+    years = sample_years(quarters)
+    sets_ew = ctpr_sets(years)
     with no_network_guard() as guard:
-        primary = pl.read_parquet(QUANT_DIR / "events_primary.parquet")
-        sens_df = pl.read_parquet(QUANT_DIR / "events_sensitivities.parquet")
-        controls = pl.read_parquet(QUANT_DIR / "events_individual_control.parquet")
-        audit = pl.read_parquet(QUANT_DIR / "events_delisting_audit.parquet")
+        primary = pl.read_parquet(events_dir / "events_primary.parquet")
+        sens_df = pl.read_parquet(events_dir / "events_sensitivities.parquet")
+        controls = pl.read_parquet(events_dir / "events_individual_control.parquet")
+        audit = pl.read_parquet(events_dir / "events_delisting_audit.parquet")
+        ev_years = set(primary["event_year"].unique().to_list())
+        if not ev_years <= set(years):
+            raise ValueError(f"events in {events_dir} span {sorted(ev_years)}, not {years}")
         ff_all = pl.read_parquet(FF_PATH)
         cal = ev.MarketCalendar(ff_all["date"].to_list())
         ff = ff_all.filter((pl.col("date") < rt.HOLDOUT_WALL) & pl.col("mkt_rf").is_not_null())
         mkt = rt.market_gross(ff_all)
         for f in (primary, sens_df, controls):  # events are dated by acceptance (tau)
             assert f["acceptance_date_et"].max() < rt.HOLDOUT_WALL, "holdout event in input"
-        sets = sens.subsets(primary, sens_df)
+        sets = sens.subsets(primary, sens_df, years)
         ctrl_inv = controls.filter(pl.col("is_investable_primary"))
         frames = [sets["primary"], *(sets[k] for k in sens.SENS_SCENARIOS), ctrl_inv]
         log.info("computing event returns for %d events", sum(f.height for f in frames))
@@ -307,11 +354,11 @@ def run(out_dir: Path = RESULTS_DIR, report_path: Path = REPORT_PATH,
         by_id = {k: rets.filter(pl.col("event_id").is_in(v["event_id"].to_list()))
                  for k, v in sets.items()}
         log.info("CTPR")
-        ct = run_ctpr(sets, cache, cal, ff)
+        ct = run_ctpr(sets, cache, cal, ff, sets_ew)
         log.info("loading lakehouse purchases (M2 cleaning, Form 4 prices)")
-        purchases, inp = load_purchases()
+        purchases, inp = load_purchases(quarters)
         log.info("incremental test")
-        incr = run_incremental(rets, controls, sets["primary"], purchases, inp, cal)
+        incr = run_incremental(rets, controls, sets["primary"], purchases, inp, cal, years)
         # sensitivities family
         tests: list[dict[str, Any]] = []
         for h in MAIN_H:
@@ -334,11 +381,10 @@ def run(out_dir: Path = RESULTS_DIR, report_path: Path = REPORT_PATH,
                               "method": "CTPR EW 7F, NW(5)"})
         prim_rets = by_id["primary"]
         for h in MAIN_H:
-            y = year_test(prim_rets, h)
-            tests.append({"test_id": f"year_2022_minus_2019_BHAR_H{h}", "family": "outside",
-                          "estimate": y["beta"], "t": y["t"], "p_raw": y["p"],
-                          "n": prim_rets.filter(pl.col(f"bhar_mkt_{h}").is_not_null()).height,
-                          "method": "BHAR on year dummy, 2-way clustered"})
+            for y in year_tests(prim_rets, h, years):
+                tests.append({"test_id": y["test_id"], "family": "outside",
+                              "estimate": y["beta"], "t": y["t"], "p_raw": y["p"],
+                              "n": y["n"], "method": "BHAR on year dummy, 2-way clustered"})
         fam = sens.family_table(tests)
         # survival bounds
         rows_by_key = {f"{r['accession']}#{r['line']}": (r["shares"], r["price"])
@@ -363,20 +409,33 @@ def run(out_dir: Path = RESULTS_DIR, report_path: Path = REPORT_PATH,
         # trials log
         configs = [f"CTPR {k} {w} H={h}" for (k, w, h) in
                    [(k, w, h) for k, w in [("primary", "ew"), ("primary", "addv")]
-                    + [(k, "ew") for k in CTPR_SETS_EW if k != "primary"] for h in MAIN_H]]
+                    + [(k, "ew") for k in sets_ew if k != "primary"] for h in MAIN_H]]
+        is_pilot = tuple(quarters) == QUARTERS
+        if not is_pilot:  # keeps the pilot hash unchanged
+            configs.append(f"sample {min(quarters)}..{max(quarters)}")
         protocol_hash = hashlib.sha256(PROTOCOL.read_bytes()).hexdigest()
-        cfg_hash = append_trials_log(configs, ct["n_trials"], protocol_hash, trials_log)
+        amend_hash = (hashlib.sha256(AMENDMENT_03D.read_bytes()).hexdigest()
+                      if not is_pilot else None)
+        if not is_pilot and amend_hash is None:
+            raise FileNotFoundError(AMENDMENT_03D)
+        cfg_hash = append_trials_log(configs, ct["n_trials"], protocol_hash, trials_log,
+                                     sample_label(years))
         attempts = guard["attempts"]
     res = {"rets": rets, "quality": quality, "sets": sets, "by_id": by_id, "ct": ct,
            "incr": incr, "fam": fam, "missing": missing, "eff": eff, "rate": rate,
            "n_addv": n_addv, "n_base": base.height, "bounds": pl.DataFrame(bounds),
            "attempts": attempts, "max_bar": max_bar, "protocol_hash": protocol_hash,
-           "cfg_hash": cfg_hash, "audit": audit, "primary_all": primary}
+           "cfg_hash": cfg_hash, "audit": audit, "primary_all": primary, "years": years,
+           "quarters": tuple(quarters), "is_pilot": is_pilot, "out_dir": out_dir,
+           "amend_hash": amend_hash,
+           "events_dir": events_dir}
     write_outputs(res, out_dir)
     report_path.write_text(render_report(res), encoding="utf-8")
-    meta = {"socket_guard_attempts": attempts, "max_price_bar_read": str(max_bar),
+    meta = {"quarters": list(quarters), "events_dir": str(events_dir),
+            "socket_guard_attempts": attempts, "max_price_bar_read": str(max_bar),
             "n_event_returns": rets.height, "trials_config": cfg_hash,
             "n_trials": ct["n_trials"], "protocol_sha256": protocol_hash,
+            "amendment_03d_sha256": amend_hash,
             "run_at": datetime.now().astimezone().isoformat()}
     (out_dir / "run.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     return res
@@ -447,18 +506,40 @@ def render_report(res: dict[str, Any]) -> str:
                         & (pl.col("horizon") == h) & (pl.col("model") == m))
         return g.row(0, named=True)
 
-    a("# T4b — Resultados empíricos del MVP de investigación (piloto in-sample 2019 + 2022)\n")
+    years, pilot = res["years"], res["is_pilot"]
+    label = sample_label(years)
+    if pilot:
+        a("# T4b — Resultados empíricos del MVP de investigación (piloto in-sample 2019 + 2022)\n")
+    else:
+        a(f"# T4b — Resultados empíricos in-sample contiguos {label}\n")
     a(f"**Ejecución:** {datetime.now().astimezone():%Y-%m-%d %H:%M %z}, 100 % offline "
       f"(socket guard: **{res['attempts']} intentos de red**).\n")
-    a("**Comando:** `python -m insider_intel.quant.evaluate`.\n")
-    a(f"**Especificación:** protocolo `03` + `03a` + `03b` + `03c` (SHA-256 "
-      f"`{res['protocol_hash']}`). La Enmienda 03c se escribió antes de calcular cualquier "
-      "retorno.\n")
+    if pilot:
+        a("**Comando:** `python -m insider_intel.quant.evaluate`.\n")
+        a(f"**Especificación:** protocolo `03` + `03a` + `03b` + `03c` (SHA-256 "
+          f"`{res['protocol_hash']}`). La Enmienda 03c se escribió antes de calcular cualquier "
+          "retorno.\n")
+    else:
+        qs = res["quarters"]
+        a(f"**Comando:** `python -m insider_intel.quant.evaluate --quarters {qs[0]} … {qs[-1]} "
+          f"--events-dir {res['events_dir'].relative_to(PROJECT_ROOT).as_posix()}` "
+          f"({len(qs)} trimestres).\n")
+        a(f"**Especificación:** protocolo `03` + `03a` + `03b` + `03c` (SHA-256 "
+          f"`{res['protocol_hash']}`) + Enmienda 03d "
+          f"(`docs/{AMENDMENT_03D.name}`, SHA-256 `{res['amend_hash']}`), escrita y commiteada "
+          "antes de calcular cualquier retorno de la muestra ampliada.\n")
     a(f"**Muralla del holdout:** ninguna barra de precios ni factor con fecha ≥ 2023-01-01 se "
       f"leyó (última barra leída: {res['max_bar']}). Ningún evento del holdout.\n")
-    a("**Estatus inferencial:** según §5.1 del protocolo, `2019 + 2022` es una muestra "
-      "**piloto** para validar el pipeline. Los p-valores de este informe son diagnósticos, "
-      "no confirmatorios. Ningún umbral se ajustó tras ver resultados.\n")
+    if pilot:
+        a("**Estatus inferencial:** según §5.1 del protocolo, `2019 + 2022` es una muestra "
+          "**piloto** para validar el pipeline. Los p-valores de este informe son diagnósticos, "
+          "no confirmatorios. Ningún umbral se ajustó tras ver resultados.\n")
+    else:
+        a(f"**Estatus inferencial (03d.1):** `{label}` es la serie in-sample contigua que exige "
+          "§5.1. La especificación sigue siendo la de 03c (ponderación ADDV en lugar de VW, "
+          "emparejamiento sin capitalización), así que estos resultados son la inferencia "
+          "in-sample **con la especificación 03c**, no la especificación completa de §5.2. "
+          "Ningún umbral se ajustó tras ver resultados; el holdout 2023–2026 no se tocó.\n")
     a(f"**Log de ensayos:** `docs/trials_log.md`, configuración `{res['cfg_hash']}`, "
       f"N = {ct['n_trials']} portafolios brutos.\n")
 
@@ -502,8 +583,13 @@ def render_report(res: dict[str, Any]) -> str:
       f"BHAR medio observado H=20 {_p(b20['s0_observed_only'])} → escenario 3 (cota extrema) "
       f"{_p(b20['s3_extreme_lower'])}; H=60 {_p(b60['s0_observed_only'])} → "
       f"{_p(b60['s3_extreme_lower'])}.")
-    a("\nLectura: estos números describen una muestra piloto de dos años no contiguos; "
-      "ninguno habilita una conclusión de inversión. El detalle está en las secciones 3–8.\n")
+    if pilot:
+        a("\nLectura: estos números describen una muestra piloto de dos años no contiguos; "
+          "ninguno habilita una conclusión de inversión. El detalle está en las secciones 3–8.\n")
+    else:
+        a(f"\nLectura: resultados in-sample {label}; el holdout sigue cerrado, así que ninguno "
+          "habilita por sí solo una conclusión de inversión. El detalle está en las secciones "
+          "3–8.\n")
 
     # --- sample
     a("\n## 2. Muestra, censura y calidad de precios\n")
@@ -563,7 +649,7 @@ def render_report(res: dict[str, Any]) -> str:
       "primarios con los tres tramos a H=20.")
     a("\nPor año (BHAR, eventos primarios):\n")
     rows = []
-    for yk in ("year_2019", "year_2022"):
+    for yk in (f"year_{y}" for y in years):
         d = res["by_id"][yk]
         for h in MAIN_H:
             rows.append(_sum_row(f"{yk[-4:]} BHAR H={h}", col_summary(d, f"bhar_mkt_{h}")))
@@ -574,8 +660,9 @@ def render_report(res: dict[str, Any]) -> str:
     a("Exceso diario del portafolio sobre RF. Newey-West HAC con `maxlags = 5` (la regla "
       "$\\lfloor 4(T/100)^{2/9} \\rfloor$ da el valor de la columna *NW regla*). "
       "**ADDV** = ponderado por ADDV 60 d con tope 10 % (no hay *value-weighted*: todavía no "
-      "se ingirió *shares outstanding*). La CTPR mensual definitiva requiere una muestra "
-      "contigua multi-año (§5.1).\n")
+      "se ingirió *shares outstanding*)."
+      + (" La CTPR mensual definitiva requiere una muestra contigua multi-año (§5.1).\n"
+         if pilot else "\n"))
     rows = []
     for wt in ("ew", "addv"):
         for h in MAIN_H:
@@ -650,10 +737,12 @@ def render_report(res: dict[str, Any]) -> str:
     a(md_table(["Matching", "H", "Pares", "BHAR cluster", "BHAR control", "Diferencia media",
                 "Diferencia mediana", "t (dos vías)", "p", "p Wilcoxon",
                 "p permutación"], rows))
+    yd = inc.year_dummies(years)
     a("\nRegresión de sección cruzada sobre clusters + $M_2$ limpio "
       "(`bhar_mkt_H ~ is_cluster + log(total_usd) + log(addv_60d) + prior_ret_20d + "
-      "prior_ret_60d + vol_60d + year_2022`), errores agrupados emisor × año-mes:\n")
-    rows = [[r["y"], "efectos fijos de mes" if r["month_fe"] else "dummy de año", r["n"],
+      f"prior_ret_60d + vol_60d + {' + '.join(yd)}`), errores agrupados emisor × año-mes:\n")
+    rows = [[r["y"], "efectos fijos de mes" if r["month_fe"] else
+             ("dummy de año" if len(yd) == 1 else "dummies de año"), r["n"],
              r["n_issuers"], r["n_months"], _p(r["beta"]), _p(r["se_twoway"]),
              _p(r["se_naive"]), _f(r["t"]), _pv(r["p"])]
             for r in incr["regs"].iter_rows(named=True)]
@@ -676,8 +765,8 @@ def render_report(res: dict[str, Any]) -> str:
     for k, label in [("primary", "Primario"), ("h3_c_level", "≥ 1 C-level"),
                      ("h3_directors_only", "Sólo directores"), ("price_ge_5", "Precio ≥ US$ 5"),
                      ("s1_mat_b", "S1 Mat. B"), ("s2_with_identical", "S2 con idéntico"),
-                     ("s3_2plus", "S3 ≥ 2 unidades"), ("year_2019", "2019"),
-                     ("year_2022", "2022")]:
+                     ("s3_2plus", "S3 ≥ 2 unidades"),
+                     *((f"year_{y}", str(y)) for y in years)]:
         d = res["by_id"].get(k, rets.filter(pl.col("event_id").is_in(
             res["sets"][k]["event_id"].to_list())))
         row = [label, res["sets"][k].height]
@@ -744,7 +833,25 @@ def render_report(res: dict[str, Any]) -> str:
         a(md_table(["Conjunto", "Emisor", "Ticker", "Entrada", "Estado H=20", "Estado H=60",
                     "Retorno parcial a la última barra (H=60)"], rows))
 
-    # --- backfill diagnosis
+    if pilot:
+        _pilot_backfill_section(a, prim, reg_row)
+    sec = 10 if pilot else 9
+    a(f"\n## {sec}. Archivos\n")
+    a("- Código: `src/insider_intel/quant/{returns,ctpr,incremental,sensitivities,"
+      "survival_bounds,inference,evaluate}.py`.")
+    a("- Tests: `tests/test_quant_t4b.py`.")
+    out_rel = res["out_dir"]
+    with contextlib.suppress(ValueError):
+        out_rel = out_rel.resolve().relative_to(PROJECT_ROOT.resolve())
+    a(f"- Tablas: `{Path(out_rel).as_posix()}/` (`event_returns`, `price_quality_log`, "
+      "`ctpr_regressions`, `ctpr_costs`, `ctpr_daily_portfolios`, `controls_m2`, "
+      "`matches_1to1`, `matches_1to3`, `balance_1to1`, `matched_differential_1to1`, "
+      "`incremental_regressions`, `sensitivities_bh`, `survival_missing_events`, "
+      "`survival_bounds`, `truncated_events` `.parquet`, y `run.json`).")
+    return "\n".join(L) + "\n"
+
+
+def _pilot_backfill_section(a: Any, prim: pl.DataFrame, reg_row: Any) -> None:
     a("\n## 9. ¿Justifica esto ampliar el backfill in-sample a 2016–2022?\n")
     s60 = col_summary(prim, "bhar_mkt_60")
     s20 = col_summary(prim, "bhar_mkt_20")
@@ -774,29 +881,31 @@ def render_report(res: dict[str, Any]) -> str:
       "(ii) la capitalización point-in-time (VW y matching completo de §5.2) y (iii) la "
       "revisión de este piloto. Ninguno de estos pasos usa datos del holdout.\n")
 
-    a("\n## 10. Archivos\n")
-    a("- Código: `src/insider_intel/quant/{returns,ctpr,incremental,sensitivities,"
-      "survival_bounds,inference,evaluate}.py`.")
-    a("- Tests: `tests/test_quant_t4b.py`.")
-    a("- Tablas: `data/processed/quant/results/` (`event_returns`, `price_quality_log`, "
-      "`ctpr_regressions`, `ctpr_costs`, `ctpr_daily_portfolios`, `controls_m2`, "
-      "`matches_1to1`, `matches_1to3`, `balance_1to1`, `matched_differential_1to1`, "
-      "`incremental_regressions`, `sensitivities_bh`, `survival_missing_events`, "
-      "`survival_bounds`, `truncated_events` `.parquet`, y `run.json`).")
-    return "\n".join(L) + "\n"
-
 
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m insider_intel.quant.evaluate",
                                 description=__doc__.split("\n\n")[0])
-    p.add_argument("--out-dir", type=Path, default=RESULTS_DIR)
-    p.add_argument("--report", type=Path, default=REPORT_PATH)
+    p.add_argument("--quarters", nargs="+", default=list(QUARTERS), metavar="YYYYqN",
+                   help="sample quarters (default: the 2019 + 2022 pilot)")
+    p.add_argument("--events-dir", type=Path, default=QUANT_DIR,
+                   help="T4a output folder with events_*.parquet")
+    p.add_argument("--out-dir", type=Path, default=None,
+                   help="results folder (default: <events-dir>/results)")
+    p.add_argument("--report", type=Path, default=None,
+                   help="report path (default depends on the sample)")
     p.add_argument("--trials-log", type=Path, default=TRIALS_LOG)
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s")
     try:
-        res = run(args.out_dir, args.report, args.trials_log)
-    except (NetworkAttempted, FileNotFoundError) as exc:
+        quarters = sorted(set(args.quarters))
+        sample_years(quarters)
+        out_dir = args.out_dir or args.events_dir / "results"
+        report = args.report or default_report(quarters)
+        if tuple(quarters) != QUARTERS and args.events_dir.resolve() == QUANT_DIR.resolve():
+            raise ValueError("a non-pilot sample needs its own --events-dir "
+                             "(the pilot events in data/processed/quant stay frozen)")
+        res = run(out_dir, report, args.trials_log, quarters, args.events_dir)
+    except (NetworkAttempted, FileNotFoundError, ValueError) as exc:
         log.error("%s", exc)
         return 2
     log.info("T4b done: %d event returns, socket guard attempts = %d", res["rets"].height,

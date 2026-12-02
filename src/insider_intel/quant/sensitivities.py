@@ -6,7 +6,8 @@ Secondary family (Benjamini-Hochberg, FDR 5 %), 10 tests:
   H2 (is_cluster in the incremental regression) and H3 (has_c_level within M1 = C-level
   vs. directors only), each at H in {20, 60}; S1-S3 (EW 7-factor CTPR alpha) at H in {20, 60}.
 Outside the family (raw p; an extended-family q is shown only as information):
-  price >= US$ 5 (universe robustness check, §3) and 2019 vs. 2022 stability.
+  price >= US$ 5 (universe robustness check, §3) and year stability (each sample year vs. the
+  first one; pilot = 2019 vs. 2022, Amendment 03d.3).
 """
 
 from __future__ import annotations
@@ -22,7 +23,8 @@ SENS_SCENARIOS = {"s1_mat_b": "sens_mat_b", "s2_with_identical": "sens_with_iden
                   "s3_2plus": "sens_2plus"}
 
 
-def subsets(primary: pl.DataFrame, sens: pl.DataFrame) -> dict[str, pl.DataFrame]:
+def subsets(primary: pl.DataFrame, sens: pl.DataFrame,
+            years: Sequence[int] = (2019, 2022)) -> dict[str, pl.DataFrame]:
     """Investable event sets used in T4b (each already restricted to is_investable_primary)."""
     p = primary.filter(pl.col("is_investable_primary"))
     s = sens.filter(pl.col("is_investable_primary"))
@@ -30,8 +32,8 @@ def subsets(primary: pl.DataFrame, sens: pl.DataFrame) -> dict[str, pl.DataFrame
     for k, sc in SENS_SCENARIOS.items():
         out[k] = s.filter(pl.col("scenario") == sc)
     out["price_ge_5"] = p.filter(pl.col("price_ge_5"))
-    out["year_2019"] = p.filter(pl.col("event_year") == 2019)
-    out["year_2022"] = p.filter(pl.col("event_year") == 2022)
+    for y in sorted(years):
+        out[f"year_{y}"] = p.filter(pl.col("event_year") == y)
     out["h3_c_level"] = p.filter(pl.col("has_c_level"))
     out["h3_directors_only"] = p.filter(pl.col("only_directors"))
     return out
