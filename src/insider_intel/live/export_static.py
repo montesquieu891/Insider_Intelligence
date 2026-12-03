@@ -17,6 +17,8 @@ Output (``dist/`` is git-ignored and rebuilt from scratch on every run):
     data/research.json         == GET /api/research (frozen study 2016-2022, aggregates only; read
                                from the versioned src/insider_intel/api/research_2016_2022.json,
                                never from data/processed/)
+    data/argentina.json        == GET /api/argentina (Argentina watchlist; ``no_data`` payload if
+                               live/argentina.py has not run yet)
     data/manifest.json         export metadata + the CIK lists (the SPA checks them first, so an
                                unknown CIK shows the empty state without a 404 in the console)
     vercel.json                cache + basic security headers
@@ -51,6 +53,7 @@ from insider_intel.api.app import (
     Store,
     _records,
     _sorted,
+    argentina_payload,
     company_payload,
     funnel_payload,
     health_payload,
@@ -112,6 +115,7 @@ class ExportReport:
     n_clusters: int
     n_singles: int
     research_bytes: int
+    argentina_transactions: int = 0
 
     @property
     def total_mb(self) -> float:
@@ -213,6 +217,8 @@ def export(serving_dir: Path, web_dir: Path, out_dir: Path,
     _write(data / "singles.json", dumps({"total": singles.height, "items": _records(singles)}))
     research = research_payload()
     _write(data / "research.json", dumps(research))
+    ar = argentina_payload(serving_dir, t)
+    _write(data / "argentina.json", dumps(ar))
 
     issuer_ciks = sorted(c for c in t["issuers"]["issuer_cik"].drop_nulls().to_list()
                          if CIK_RE.match(c))
@@ -229,7 +235,11 @@ def export(serving_dir: Path, web_dir: Path, out_dir: Path,
         "issuer_ciks": issuer_ciks, "owner_ciks": owner_ciks,
         "datasets": {"research": {
             "file": "research.json", "schema_version": research["schema_version"],
-            "source_report": research["study"]["source_report"]}},
+            "source_report": research["study"]["source_report"]},
+            "argentina": {"file": "argentina.json", "schema_version": ar["schema_version"],
+                          "status": ar["status"], "generated_at_utc": ar["generated_at_utc"],
+                          "window_days": ar["window_days"],
+                          "n_transactions": len(ar["transactions"])}},
     }))
     _write(tmp / "vercel.json", json.dumps(VERCEL_CONFIG, indent=2) + "\n")
 
@@ -251,7 +261,8 @@ def export(serving_dir: Path, web_dir: Path, out_dir: Path,
                         total_bytes=sum(p.stat().st_size for p in files),
                         n_companies=len(issuer_ciks), n_insiders=len(owner_ciks),
                         n_clusters=clusters.height, n_singles=singles.height,
-                        research_bytes=(out_dir / "data" / "research.json").stat().st_size)
+                        research_bytes=(out_dir / "data" / "research.json").stat().st_size,
+                        argentina_transactions=len(ar["transactions"]))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -273,7 +284,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     print(f"static export -> {r.out_dir}: {r.n_files} files, {r.total_mb:.2f} MB "
           f"({r.n_companies} companies, {r.n_insiders} insiders, {r.n_clusters} clusters, "
-          f"{r.n_singles} single buys, research study {r.research_bytes / 1000:.1f} kB)")
+          f"{r.n_singles} single buys, research study {r.research_bytes / 1000:.1f} kB, "
+          f"{r.argentina_transactions} Argentina rows)")
     return 0
 
 

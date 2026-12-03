@@ -3,7 +3,7 @@
 Usage:
     python -m insider_intel.live.sync --days 10 [--intraday] [--limit N] [--workers 4]
         [--rate 6] [--end-date YYYY-MM-DD] [--index-kind master|form]
-        [--submissions-max-age-days 30]
+        [--submissions-max-age-days 30] [--ar-days 270]
 
 Pipeline (100 % resumable: every SEC resource is cached as-filed under ``data/live/``):
 
@@ -27,6 +27,10 @@ Pipeline (100 % resumable: every SEC resource is cached as-filed under ``data/li
    with joint-filing and shared-vehicle de-duplication (``quant/events.window_metrics``), and
    rule-based tiers with a point-in-time trigger acceptance.
 6. Parquet tables + ``sync_meta.json`` in ``data/live/serving/`` (atomic replace per file).
+7. Last step of the CLI (``main``): the independent Argentina watchlist monitor
+   (``live/argentina.py`` -> ``serving/argentina.json``, ``--ar-days`` window, ``0`` skips it).
+   It never changes the Radar tables; if it fails the Radar sync still succeeds (the previous
+   ``argentina.json`` stays) and the error is logged.
 
 Isolation: outputs only under ``--live-root`` (default ``data/live/``), checked to be disjoint
 from ``data/raw``, ``data/processed`` and ``data/golden``. No market prices are read.
@@ -122,9 +126,11 @@ class FilingResult:
     fallback_failures: list[str] = field(default_factory=list)
 
 
-def fetch_filing(client: SecClient, f: disc.LiveFiling, live_root: Path
-                 ) -> tuple[Path, str, list[str], bool]:
-    rel = filing_relpath(f.accession)
+def fetch_filing(client: SecClient, f: disc.LiveFiling, live_root: Path,
+                 relpath: str | None = None) -> tuple[Path, str, list[str], bool]:
+    """``relpath`` overrides the cache location (``live/argentina.py`` keeps its long window
+    under ``raw/argentina/`` so the workflow's short-window prune never deletes it)."""
+    rel = relpath or filing_relpath(f.accession)
     cached = (live_root / rel).is_file()
     urls = f.candidate_urls()
     failures: list[str] = []
@@ -880,6 +886,9 @@ def build_parser() -> argparse.ArgumentParser:
                    default=DEFAULT_SUBMISSIONS_MAX_AGE_DAYS,
                    help="refresh cached submissions JSON older than this (by mtime) into "
                         "data/live/submissions/ (default %(default)s)")
+    p.add_argument("--ar-days", type=int, default=270,
+                   help="window of the Argentina watchlist step (live/argentina.py) in days; "
+                        "0 skips it (default %(default)s)")
     return p
 
 
@@ -898,6 +907,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     log.info("T5 sync done in %ss: %s", meta["duration_seconds"],
              json.dumps(meta["counts"], default=str))
+    if args.ar_days > 0:
+        from insider_intel.live import argentina  # imports this module: keep it lazy
+        try:
+            ar = argentina.run(days=args.ar_days, rate=args.rate, workers=args.workers,
+                               live_root=args.live_root)
+            log.info("%s", argentina.summary_line(ar))
+        except Exception:  # the Radar sync above already succeeded and is never rolled back
+            log.exception("argentina watchlist step failed; previous argentina.json kept")
     return 0
 
 

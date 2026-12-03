@@ -93,20 +93,27 @@ jobs:
       - name: Prune cached files outside the window
         env:
           DAYS: ${{ steps.inputs.outputs.days }}
+          AR_DAYS: "270"
         run: |
           # Filings and index snapshots older than the window + 15-day lag + margin are never
           # read again; keep the cache from growing without bound. Submissions and state stay.
+          # The Argentina watchlist (live/argentina.py, 19 CIKs, AR_DAYS window) keeps its own
+          # filings under data/live/raw/argentina/ with a long retention.
           KEEP=$(( DAYS + 31 ))
+          AR_KEEP=$(( AR_DAYS + 31 ))
           for d in data/live/raw data/live/indexes; do
-            [ -d "$d" ] && find "$d" -type f -mtime "+${KEEP}" -delete || true
+            [ -d "$d" ] && find "$d" -type f -not -path "data/live/raw/argentina/*" -mtime "+${KEEP}" -delete || true
           done
+          [ -d data/live/raw/argentina ] && find data/live/raw/argentina -type f -mtime "+${AR_KEEP}" -delete || true
           du -sh data/live 2>/dev/null || echo "cold start: empty cache"
 
-      - name: Sync EDGAR Form 4 (incremental)
+      # Last step of live.sync: the Argentina watchlist (19 submissions JSON + only the new
+      # Form 4s; serving/argentina.json), independent of the Radar tables.
+      - name: Sync EDGAR Form 4 (incremental) + Argentina watchlist
         env:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
           DAYS: ${{ steps.inputs.outputs.days }}
-        run: python -m insider_intel.live.sync --days "${DAYS}" --intraday --workers 4 --rate 6
+        run: python -m insider_intel.live.sync --days "${DAYS}" --intraday --workers 4 --rate 6 --ar-days 270
 
       - name: Export static site
         run: python -m insider_intel.live.export_static --serving-dir data/live/serving --web-dir web --out-dir dist

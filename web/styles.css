@@ -9,7 +9,7 @@
  * Every figure (tickers, USD, prices, counts, CIKs, ET timestamps) is mono + tabular-nums.
  *
  * Sections: tokens · base · header · page · toolbar · tables · radar · dossier · funnel ·
- * article · states · responsive. */
+ * article · research · argentina · states · responsive. */
 
 /* ------------------------------------------------------------------ tokens */
 :root {
@@ -526,6 +526,49 @@ a.buyer__name:hover { color: var(--accent); }
 .stack-legend small { grid-column: 2 / -1; font-size: 0.72rem; }
 .sw { width: 10px; height: 10px; border-radius: 1px; align-self: center; }
 
+/* ------------------------------------------------------------------ argentina (watchlist)
+ * Same semantics: sage marks open-market P buys (the rows this view is about), amber only the
+ * Pre-market window, everything else ink / muted. Chips are hairline buttons, not cards. */
+.ar-scope { max-width: 100ch; color: var(--ink-2); font-size: var(--fs-md); }
+.ar-kpis dd small { display: block; margin: 3px 0 0; }
+.ar-kpis .ticker { font-size: 1.05rem; }
+.ar-toolbar { padding-top: var(--s3); }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s4); padding-bottom: var(--s3); border-bottom: 1px solid var(--line); }
+.chips__group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.chips__label { font: 500 var(--fs-label)/1 var(--font-sans); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--muted); margin-right: 2px; white-space: nowrap; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border: 1px solid var(--line-strong);
+  border-radius: var(--radius); background: transparent; color: var(--ink-2); cursor: pointer; white-space: nowrap;
+}
+.chip:hover { color: var(--ink); background: var(--hover); }
+.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.chip[aria-pressed="true"] .chip__n { color: var(--bg); opacity: 0.75; }
+.chip--dim { opacity: 0.45; }
+.chip__t { font: 700 0.76rem/1 var(--font-mono); letter-spacing: 0.01em; }
+.chip__n { font: 500 0.7rem/1 var(--font-mono); color: var(--muted); }
+.chip__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--clean); flex: none; }
+.chip--all .chip__t { font-family: var(--font-sans); font-weight: 600; }
+.select { display: inline-flex; align-items: center; gap: 8px; }
+.select select {
+  height: 30px; padding: 0 26px 0 9px; border: 1px solid var(--line-strong); border-radius: var(--radius);
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%238f8b82'/%3E%3C/svg%3E") no-repeat right 9px center;
+  color: var(--ink); font: 500 var(--fs-sm)/1 var(--font-sans); appearance: none; cursor: pointer;
+}
+.select select:hover { background-color: var(--surface-2); }
+.op { display: inline-flex; align-items: baseline; gap: 6px; font: 500 var(--fs-sm)/1.2 var(--font-sans); color: var(--muted); white-space: nowrap; }
+.op b { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 3px; border: 1px solid var(--line-strong); font: 700 0.72rem/1 var(--font-mono); color: var(--ink-2); }
+.op--p { color: var(--clean); }
+.op--p b { border-color: transparent; background: var(--clean-soft); color: var(--clean); }
+.op--s { color: var(--ink-2); }
+.op--s b { border-color: var(--ink-2); color: var(--ink); }
+.ticker-btn { padding: 0; border: 0; background: none; cursor: pointer; color: var(--ink); }
+.ticker-btn:hover { color: var(--accent); }
+.ar-sec-title { max-width: 22ch; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ar .c-sec { width: 1%; }
+.ar .c-op { white-space: nowrap; }
+.ar-facts { max-width: 90ch; }
+.ar-facts dd { min-width: 0; overflow-wrap: anywhere; }
+
 /* ------------------------------------------------------------------ states */
 .empty { display: grid; justify-items: start; gap: var(--s3); padding: var(--s6) 0; color: var(--ink-2); }
 .empty h2 { font-size: 1.05rem; }
@@ -606,6 +649,33 @@ a.buyer__name:hover { color: var(--accent); }
   .radar td.c-units > .num:first-child::after { content: " unid."; font: 400 var(--fs-xs) var(--font-sans); color: var(--muted); }
   .radar td.c-buyer { grid-area: buyer; }
   .radar td.c-dates, .radar td.c-sec { display: none; }
+  .ar tbody tr { grid-template-areas: "issuer usd" "when op" "buyer buyer" "shares price" "sec sec"; }
+  .ar td.c-issuer { grid-area: issuer; }
+  .ar td.c-usd { grid-area: usd; }
+  .ar td.c-when { grid-area: when; }
+  .ar td.c-when .sub { margin-top: 4px; }
+  .ar td.c-op { grid-area: op; justify-self: end; }
+  .ar td.c-op .cell-stack { justify-items: end; }
+  .ar td.c-buyer { grid-area: buyer; }
+  .ar td.c-shares, .ar td.c-price { grid-column: auto; }
+  .ar td.c-shares { grid-area: shares; justify-content: flex-start; gap: 8px; }
+  .ar td.c-price { grid-area: price; justify-content: flex-end; gap: 8px; }
+  .ar td.c-sec { grid-area: sec; width: auto; }
+  .ar td.c-sec .cell-stack { grid-auto-flow: column; justify-content: space-between; }
+  .ar-sec-title { display: none; }
+  .ar-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .summary.ar-kpis > div, .summary.ar-kpis > div:last-child { margin-right: 0; padding-right: var(--s3); border-right: 0; }
+  .summary.ar-kpis > div:nth-child(odd) { border-right: 1px solid var(--line); }
+  .summary.ar-kpis > div:nth-child(-n + 2) { border-bottom: 1px solid var(--line); }
+  .summary.ar-kpis > div:nth-child(even) { padding-left: var(--s3); }
+  .seg__long { display: none; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 6px var(--s3); }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips__group { flex-wrap: nowrap; }
+  .ar-toolbar .seg { width: 100%; }
+  .ar-toolbar .seg__group { width: 100%; }
+  .ar-toolbar .seg button { flex: 1; padding: 0 6px; font-size: 0.72rem; }
+  .ar-scope { font-size: var(--fs-sm); }
   .levels tbody tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .levels td[data-label] { grid-column: auto; justify-content: flex-start; gap: 6px; }
   .when { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -650,6 +720,13 @@ a.buyer__name:hover { color: var(--accent); }
   .table.mini td:first-child { padding-left: 0; }
   .table.mini td:last-child { padding-right: 0; }
   .research .subtabs .tab__n { display: none; }
+}
+@media (max-width: 480px) {
+  /* four sections no longer fit next to the brand: the nav takes its own row */
+  .app-header__bar { flex-wrap: wrap; height: auto; padding-top: 10px; row-gap: 2px; }
+  .icon-btn { margin-left: auto; }
+  .nav { order: 3; width: 100%; margin-left: -8px; justify-content: space-between; }
+  .nav a[aria-current="page"]::after { bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

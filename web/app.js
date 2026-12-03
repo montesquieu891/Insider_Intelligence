@@ -152,6 +152,7 @@ const apiSource = {
   company: (cik) => api(`/api/companies/${cik}`),
   insider: (cik) => api(`/api/insiders/${cik}`),
   research: () => api("/api/research"),
+  argentina: () => api("/api/argentina"),
 };
 
 // ---- static source: same semantics as api/app.py (_cluster_filters, _search, _days, _sorted)
@@ -240,6 +241,7 @@ const staticSource = {
     return staticJson(`insiders/${cik}.json`);
   },
   research: () => staticJson("research.json"),
+  argentina: () => staticJson("argentina.json"),
 };
 const source = DATA_MODE === "static" ? staticSource : apiSource;
 
@@ -378,6 +380,7 @@ const routes = [
   [/^#\/insider\/(\d{1,10})$/, (m, t) => renderInsider(cik10(m[1]), t)],
   [/^#\/funnel$/, (m, t) => renderFunnel(m, t)],
   [/^#\/research$/, (m, t) => renderResearch(t)],
+  [/^#\/argentina(?:\?(.*))?$/, (m, t) => renderArgentina(new URLSearchParams(m[1] || ""), t)],
 ];
 let navToken = 0;
 let inAppNavs = 0;
@@ -388,7 +391,8 @@ async function route() {
   for (const [re, fn] of routes) {
     const m = hash.match(re);
     if (!m) continue;
-    const section = hash.startsWith("#/funnel") ? "funnel" : hash.startsWith("#/research") ? "research" : "radar";
+    const section = hash.startsWith("#/funnel") ? "funnel" : hash.startsWith("#/research") ? "research"
+      : hash.startsWith("#/argentina") ? "argentina" : "radar";
     document.querySelectorAll("[data-nav]").forEach((a) => {
       if (a.dataset.nav === section) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
@@ -1537,6 +1541,278 @@ async function renderResearch(token) {
     document.getElementById("yr-chart").innerHTML = yearsChart(R, yrH).s;
     document.getElementById("yr-table").innerHTML = yearsTable(R, yrH).s;
   });
+}
+
+// ------------------------------------------------------------------ view: Argentina watchlist
+// Independent collection (GET /api/argentina == data/argentina.json): every non-derivative Form 4
+// row of 19 Argentine issuers listed in the US, minimal filtering, flags never hide a row. The
+// whole window (a few hundred rows) is loaded once and filtered in the browser.
+const AR_OPS = [["p", ["Compras", " abiertas", " (P)"]], ["s", ["Ventas", "", " (S)"]], ["all", ["Todos", " los Form 4", ""]]];
+const AR_PAGE = 120;
+const AR_RECENT_DAYS = 30;
+let arCache = null;
+function getArgentina(force = false) {
+  if (!arCache || force) arCache = source.argentina().catch((e) => { arCache = null; throw e; });
+  return arCache;
+}
+function arState(qs, d) {
+  const tickers = new Set(d.watchlist.map((w) => w.ticker));
+  const t = (qs.get("t") || "").toUpperCase();
+  const op = AR_OPS.some(([k]) => k === qs.get("op")) ? qs.get("op") : "p";
+  const sector = Object.hasOwn(d.sectors || {}, qs.get("sector") || "") ? qs.get("sector") : "";
+  return { t: tickers.has(t) ? t : "", op, sector, lead: qs.get("lead") === "1", q: qs.get("q") || "" };
+}
+function arHash(s) {
+  const qs = new URLSearchParams();
+  if (s.t) qs.set("t", s.t);
+  if (s.op !== "p") qs.set("op", s.op);
+  if (s.sector) qs.set("sector", s.sector);
+  if (s.lead) qs.set("lead", "1");
+  if (s.q) qs.set("q", s.q);
+  const q = qs.toString();
+  return q ? `#/argentina?${q}` : "#/argentina";
+}
+const arOpMatch = (x, op) => (op === "p" ? x.is_open_market_buy : op === "s" ? x.is_open_market_sell : true);
+function arFilter(rows, s, ignoreTicker = false) {
+  const needle = s.q.trim().toLowerCase();
+  return rows.filter((x) => arOpMatch(x, s.op)
+    && (ignoreTicker || !s.t || x.ticker === s.t)
+    && (!s.sector || x.sector === s.sector)
+    && (!s.lead || x.is_c_level || x.is_director)
+    && (!needle || [x.ticker, x.company, x.edgar_issuer_name, ...(x.owners || []).map((o) => o.owner_name)]
+      .some((v) => (v || "").toLowerCase().includes(needle))));
+}
+function arTags(x) {
+  const t = [];
+  if (x.is_10b5_1) t.push(["10b5-1", x.is_10b5_1_checkbox ? "Casilla aff10b5One marcada en el Form 4" : "Una footnote de la transacción menciona un plan Rule 10b5-1"]);
+  if (x.is_amended_4a) t.push(["4/A", x.amends_accession ? `Enmienda: reemplaza las filas de ${x.amends_accession}` : "Form 4/A (original fuera de la ventana)"]);
+  if (x.is_ten_percent_only) t.push(["10%", "Reportante sólo 10% owner (no officer ni director)"]);
+  if (x.is_joint_filing) t.push(["joint", "Varios reportantes en el mismo Form 4"]);
+  if (x.missing_acceptance_datetime) t.push(["s/ acceptance", "Sin ACCEPTANCE-DATETIME en el SGML"]);
+  return t.length ? html`<span class="tags">${t.map(([l, title]) => html`<span class="tag" title="${title}">${l}</span>`)}</span>` : "";
+}
+function arOp(x, labels) {
+  const c = x.transaction_code || "?";
+  const cls = x.is_open_market_buy ? "op--p" : x.is_open_market_sell ? "op--s" : "";
+  return html`<span class="op ${cls}" title="${labels[c] || x.transaction_label || ""}"><b>${c}</b> ${x.is_open_market_buy ? "Compra" : x.is_open_market_sell ? "Venta" : (labels[c] || x.transaction_label || "").split(" ")[0]}</span>`;
+}
+function arInsider(x) {
+  const os = x.owners || [];
+  const o = os[0] || {};
+  const role = (x.officer_titles || [])[0] || (x.roles || []).join(", ");
+  return html`<div class="buyer"><div class="buyer__lead"><span class="buyer__name">${o.owner_name || "—"}</span>
+      ${os.length > 1 ? html`<span class="owner-more" title="${os.slice(1).map((q) => q.owner_name).join(" · ")}">+${os.length - 1}</span>` : ""}
+      ${x.is_c_level ? html`<span class="tag tag--clevel">C-level</span>` : ""}</div>
+    ${role ? html`<span class="buyer__title ${x.is_c_level ? "buyer__title--c" : ""}" title="${role}">${role}</span>` : ""}</div>`;
+}
+function arDetail(x, labels) {
+  const os = x.owners || [];
+  return html`<div class="citations">
+    <dl class="cluster__facts ar-facts">
+      <dt>Operación</dt><dd><span class="mono">${x.transaction_code || "?"}</span> · ${labels[x.transaction_code] || x.transaction_label}${x.acquired_disposed ? html` <span class="muted">(${x.acquired_disposed === "A" ? "adquisición" : x.acquired_disposed === "D" ? "disposición" : x.acquired_disposed})</span>` : ""}</dd>
+      <dt>Título</dt><dd>${x.security_title || "—"}</dd>
+      <dt>Fecha de la operación</dt><dd class="num">${fmtDate(x.transaction_date)}</dd>
+      <dt>Tenencia posterior</dt><dd><span class="num">${fmtShares(x.shares_owned_following)}</span> ${x.direct_or_indirect === "I" ? html`<span class="muted">indirecta${x.nature_of_ownership ? ` · ${x.nature_of_ownership}` : ""}</span>` : x.direct_or_indirect === "D" ? html`<span class="muted">directa</span>` : ""}</dd>
+      <dt>Formulario</dt><dd><span class="mono">${x.document_type || "4"}</span> · ${secLink(x.sec_url, x.accession_number, "mono sec")}${x.amends_accession ? html` <span class="muted">enmienda de</span> <span class="mono">${x.amends_accession}</span>` : ""}</dd>
+      <dt>Régimen</dt><dd>${x.regime}${x.regime === "FPI" ? html` <span class="muted">· Section 16 por HFIAA</span>` : ""}</dd>
+    </dl>
+    ${(x.footnotes || []).length ? html`<ul class="cite-list">${x.footnotes.map((f) => html`<li class="cite"><div class="cite__head"><span class="cite__src">footnote ${f.id}</span></div>
+      <blockquote class="cite__quote">${f.text}</blockquote></li>`)}</ul>` : html`<p class="cite__field muted">Sin footnotes en la transacción.</p>`}
+    ${x.remarks ? html`<div class="cite"><div class="cite__head"><span class="cite__src">remarks del filing</span></div><p class="cite__field">${x.remarks}</p></div>` : ""}
+    ${os.length > 1 ? html`<p class="cite__owners">Reportantes del mismo Form 4: ${os.map((o, i) => html`${i ? " · " : ""}${o.owner_name || o.owner_cik}${(o.officer_title || (o.roles || []).join(", ")) ? html` <span>(${o.officer_title || o.roles.join(", ")})</span>` : ""}`)}</p>` : ""}
+    <div class="links">${x.has_dossier ? html`<a href="#/company/${x.issuer_cik}">Dossier de ${x.ticker} en el Radar</a>` : html`<span class="muted">Sin dossier en el Radar activo (no tiene compras P en su ventana).</span>`}
+      ${secLink(x.sec_txt_url, "Filing completo (.txt)")}</div>
+  </div>`;
+}
+let arSeq = 0;
+function arRow(x, labels) {
+  const id = `ar${++arSeq}`;
+  return html`<tr class="row-link" data-detail="${id}" tabindex="0" aria-expanded="false">
+    <td class="c-when">${whenCell(x.session_label || windowOf(x.acceptance_et), x.acceptance_et, false)}<span class="sub num">op. ${fmtDate(x.transaction_date)}</span></td>
+    <td class="c-issuer"><div class="issuer"><div class="issuer__top"><button class="ticker ticker-btn" type="button" data-chip="${x.ticker}" title="Filtrar ${x.ticker}">${x.ticker}</button>
+      ${x.regime === "FPI" ? html`<span class="tag" title="Foreign Private Issuer (20-F / 6-K): Form 4 bajo HFIAA">FPI</span>` : ""}</div>
+      <span class="issuer__name" title="${x.edgar_issuer_name || x.company}">${x.company} <span class="muted">· ${x.sector_label}</span></span></div></td>
+    <td class="c-buyer">${arInsider(x)}</td>
+    <td class="c-op"><div class="cell-stack">${arOp(x, labels)}${arTags(x)}</div></td>
+    <td class="c-shares r" data-label="Acciones"><span class="num">${fmtShares(x.shares)}</span><span class="sub ar-sec-title" title="${x.security_title || ""}">${x.security_title || ""}</span></td>
+    <td class="c-price r" data-label="Precio"><span class="num">${isNil(x.price) ? "—" : fmtPrice(x.price)}</span></td>
+    <td class="c-usd r"><span class="usd" title="${fmtUsdFull(x.value_usd)}">${fmtUsd(x.value_usd)}</span></td>
+    <td class="c-sec"><div class="cell-stack">${secLink(x.sec_url, "SEC.gov", "sec")}
+      <button class="disclose" type="button" data-ar-toggle="${id}" aria-expanded="false" aria-controls="${id}">Detalle</button></div></td>
+  </tr>${detailRow(id, 8, arDetail(x, labels))}`;
+}
+function arChips(d, s) {
+  const bySector = {};
+  d.watchlist.forEach((w) => { (bySector[w.sector] ||= []).push(w); });
+  const end = d.window_end ? dayMs(d.window_end) : Date.now();
+  const recent = (w) => !!w.last_buy_acceptance_et && end - dayMs(w.last_buy_acceptance_et.slice(0, 10)) <= AR_RECENT_DAYS * 864e5;
+  const chip = (w) => html`<button type="button" class="chip ${s.sector && w.sector !== s.sector ? "chip--dim" : ""}" data-chip="${w.ticker}" aria-pressed="${s.t === w.ticker}"
+      title="${w.display_name} · ${plural(w.n_buys_p, "compra P", "compras P")} · ${plural(w.n_form4_filings, "Form 4", "Form 4")} en ${d.window_days} d">
+      ${recent(w) ? html`<span class="chip__dot" aria-label="compras en los últimos ${AR_RECENT_DAYS} días"></span>` : ""}<span class="chip__t">${w.ticker}</span><span class="chip__n">${w.n_buys_p || "·"}</span></button>`;
+  return html`<div class="chips" role="group" aria-label="Filtrar por emisor">
+    <button type="button" class="chip chip--all" data-chip="" aria-pressed="${!s.t}"><span class="chip__t">Todos</span><span class="chip__n">${fmtInt(d.total_buys_p)}</span></button>
+    ${Object.entries(d.sectors).map(([k, label]) => (bySector[k] || []).length ? html`<span class="chips__group"><span class="chips__label">${label}</span>${bySector[k].map(chip)}</span>` : "")}
+  </div>`;
+}
+function arEmpty(d, s) {
+  const w = s.t ? d.watchlist.find((x) => x.ticker === s.t) : null;
+  const opName = s.op === "p" ? "compras abiertas P" : s.op === "s" ? "ventas abiertas S" : "Form 4";
+  if (w) {
+    const others = w.n_transactions;
+    return html`<div class="empty"><h2>${w.ticker}: sin ${opName} en los últimos ${d.window_days} días</h2>
+      <p>${w.display_name} presentó ${plural(w.n_form4_filings, "Form 4", "Form 4")} en la ventana${w.last_form4_date ? html` (último: <span class="num">${w.last_form4_date}</span>)` : ""}.
+        ${s.op !== "all" && others ? html`Tiene ${plural(others, "operación", "operaciones")} de otros códigos (A, F, M, S…).` : ""}${s.lead || s.sector || s.q.trim() ? " Hay filtros adicionales activos." : ""}</p>
+      <div class="links">${s.op !== "all" && others ? html`<button class="btn" type="button" data-ar-op="all">Ver todos los Form 4 de ${w.ticker}</button>` : ""}
+        ${s.lead || s.sector || s.q.trim() ? html`<button class="btn" type="button" data-ar-reset>Limpiar filtros</button>` : ""}
+        ${secLink(w.sec_company_url, `Form 4 de ${w.ticker} en EDGAR`)}</div></div>`;
+  }
+  return html`<div class="empty"><h2>Sin ${opName} con estos filtros</h2>
+    <p>Ninguna fila de la watchlist cumple los filtros activos en los últimos ${d.window_days} días.</p>
+    <div class="links">${s.op !== "all" ? html`<button class="btn" type="button" data-ar-op="all">Ver todos los Form 4</button>` : ""}
+      <button class="btn" type="button" data-ar-reset>Limpiar filtros</button></div></div>`;
+}
+async function renderArgentina(qs, token) {
+  view.innerHTML = skeletonPage().s;
+  let d;
+  try { d = await getArgentina(); }
+  catch (e) {
+    if (!stale(token)) {
+      view.innerHTML = html`<div class="empty empty--error"><h2>No se pudo cargar la watchlist argentina</h2><p>${e?.message || String(e)}</p>
+        <button class="btn" type="button" data-retry-ar>Reintentar</button></div>`.s;
+      view.querySelector("[data-retry-ar]")?.addEventListener("click", () => { arCache = null; renderArgentina(qs, ++navToken); });
+    }
+    return;
+  }
+  if (stale(token)) return;
+  document.title = "Activos argentinos — Insider Intelligence";
+  const s = arState(qs, d);
+  const labels = d.code_labels || {};
+  const noData = d.status === "no_data";
+  const last = d.last_form4;
+  view.innerHTML = html`<div id="ar-root">
+    <div class="page-head">
+      <span class="eyebrow">Watchlist Argentina · ${fmtInt(d.issuers_monitored)} emisores con ADRs / acciones en EE. UU.</span>
+      <h1>Insiders de activos argentinos en SEC Form 4</h1>
+      <p class="ar-scope">${d.scope_note}</p>
+      <dl class="summary ar-kpis">
+        <div><dt>Emisores monitoreados</dt><dd>${fmtInt(d.issuers_monitored)}<small>ADRs / argentinas en SEC</small></dd></div>
+        <div><dt>Compras abiertas P</dt><dd class="is-clean">${fmtInt(d.total_buys_p)}<small>${d.window_days} d · ${plural(d.issuers_with_buys, "emisor", "emisores")}</small></dd></div>
+        <div><dt>Volumen USD de compras</dt><dd title="${fmtUsdFull(d.total_buys_usd)}">${fmtUsd(d.total_buys_usd)}<small>declarado</small></dd></div>
+        <div><dt>Último Form 4 argentino</dt><dd>${last ? html`<span class="ticker">${last.ticker}</span><small>${fmtEt(last.acceptance_et, false)} ET</small>` : "—"}</dd></div>
+      </dl>
+    </div>
+    ${noData ? html`<div class="empty"><h2>Todavía no se corrió el monitor argentino</h2>
+      <p>La watchlist de ${fmtInt(d.issuers_monitored)} emisores está definida; falta poblar <span class="mono">serving/argentina.json</span>:</p>
+      <code>python -m insider_intel.live.argentina --days ${d.window_days}</code></div>` : ""}
+    <div class="toolbar ar-toolbar">
+      <div id="ar-chips">${arChips(d, s)}</div>
+      <form class="filters" id="ar-filters" role="search" onsubmit="return false">
+        <span class="seg"><span class="seg__group" role="group" aria-label="Tipo de operación" id="ar-op">
+          ${AR_OPS.map(([k, [a, b, c]]) => html`<button type="button" data-op="${k}" aria-pressed="${k === s.op}">${a}${b ? html`<span class="seg__long">${b}</span>` : ""}${c}</button>`)}</span></span>
+        <label class="search"><span class="sr-only">Buscar por ticker, empresa o insider</span>
+          <span class="search__icon" aria-hidden="true">⌕</span>
+          <input id="q" type="search" name="q" value="${s.q}" placeholder="Ticker, empresa o insider" autocomplete="off" spellcheck="false" maxlength="100">
+          <span class="kbd" aria-hidden="true">/</span>
+          <button class="search__clear" type="button" data-clear-q aria-label="Borrar búsqueda">×</button></label>
+        <button class="btn filters-toggle" type="button" data-filters-toggle aria-expanded="false" aria-controls="ar-more">Filtros <span class="filters-toggle__n" data-active-n></span></button>
+        <div class="filters__more" id="ar-more">
+          <label class="select"><span class="label">Sector</span>
+            <select name="sector"><option value="">Todos</option>${Object.entries(d.sectors).map(([k, l]) => html`<option value="${k}" ${k === s.sector ? new Raw("selected") : ""}>${l}</option>`)}</select></label>
+          <label class="switch"><input type="checkbox" name="lead" ${s.lead ? new Raw("checked") : ""}> Solo C-level / Directores</label>
+        </div>
+        <span class="filters__end">
+          <span class="legend"><span class="win win--pre">Pre-market</span><span>= aceptado antes de las 09:00 ET</span></span>
+          <span id="ar-meta" aria-live="polite"></span>
+        </span>
+      </form>
+    </div>
+    <div id="ar-panel"></div>
+    <p class="note">${d.rules?.open_market_buy ? html`<b>Compra abierta:</b> ${d.rules.open_market_buy}. ` : ""}${d.rules?.amendments_4a ? html`<b>4/A:</b> ${d.rules.amendments_4a}. ` : ""}Montos y precios son los declarados en cada Form 4
+      (pueden ser ADS o acciones locales: ver el título bajo la cantidad). ${d.generated_at_utc ? html`Generado <span class="mono">${d.generated_at_utc.slice(0, 16).replace("T", " ")} UTC</span> sobre filings desde <span class="mono">${d.window_start}</span>.` : ""}</p></div>`.s;
+
+  const arRoot = document.getElementById("ar-root");
+  const panel = document.getElementById("ar-panel");
+  const form = document.getElementById("ar-filters");
+  let shown = AR_PAGE;
+  const activeN = () => Number(!!s.q.trim()) + Number(s.lead) + Number(!!s.sector);
+  function draw() {
+    const rows = arFilter(d.transactions, s);
+    form.querySelector("[data-active-n]").textContent = activeN() ? String(activeN()) : "";
+    document.getElementById("ar-meta").innerHTML = html`<span class="num">${fmtInt(rows.length)}</span> ${rows.length === 1 ? "operación" : "operaciones"}`.s;
+    if (!rows.length) { panel.innerHTML = noData ? "" : arEmpty(d, s).s; return; }
+    const page = rows.slice(0, shown);
+    panel.innerHTML = html`<table class="table ar"><caption class="sr-only">Operaciones de insiders en emisores argentinos</caption><thead><tr>
+        <th scope="col" class="c-when">Publicación (ET)</th><th scope="col" class="c-issuer">Emisor · sector</th>
+        <th scope="col" class="c-buyer">Insider · rol</th><th scope="col" class="c-op">Operación</th>
+        <th scope="col" class="r">Acciones</th><th scope="col" class="r">Precio</th><th scope="col" class="r">Volumen USD</th>
+        <th scope="col" class="c-sec"><span class="sr-only">Filing en SEC.gov y detalle</span></th></tr></thead>
+      <tbody>${page.map((x) => arRow(x, labels))}</tbody></table>
+      ${rows.length > page.length ? html`<div class="more"><button class="btn" type="button" data-ar-more>Mostrar ${fmtInt(Math.min(AR_PAGE, rows.length - page.length))} más · quedan ${fmtInt(rows.length - page.length)}</button></div>` : ""}`.s;
+  }
+  function commit(redrawChips = false) {
+    history.replaceState(null, "", arHash(s));
+    shown = AR_PAGE;
+    if (redrawChips) document.getElementById("ar-chips").innerHTML = arChips(d, s).s;
+    draw();
+    measure();
+  }
+  function setOp(op) {
+    s.op = op;
+    form.querySelectorAll("[data-op]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.op === op)));
+    commit();
+  }
+  function setTicker(t) {
+    s.t = t;
+    if (t && s.sector && d.watchlist.find((w) => w.ticker === t)?.sector !== s.sector) { s.sector = ""; form.sector.value = ""; }
+    commit(true);
+  }
+  arRoot.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-chip]");
+    if (chip) { setTicker(chip.dataset.chip === s.t ? "" : chip.dataset.chip); return; }
+    const op = e.target.closest("[data-op], [data-ar-op]");
+    if (op) { setOp(op.dataset.op || op.dataset.arOp); return; }
+    if (e.target.closest("[data-ar-reset]")) {
+      Object.assign(s, { q: "", lead: false, sector: "" });
+      form.q.value = ""; form.lead.checked = false; form.sector.value = "";
+      commit(true); return;
+    }
+    if (e.target.closest("[data-ar-more]")) { shown += AR_PAGE; draw(); return; }
+    const tog = e.target.closest("[data-ar-toggle]");
+    const tr = tog ? panel.querySelector(`tr[data-detail="${tog.dataset.arToggle}"]`) : (!e.target.closest("a, button") && e.target.closest("tr[data-detail]"));
+    if (tr && !window.getSelection()?.toString()) toggleDetail(tr);
+  });
+  function toggleDetail(tr) {
+    const row = document.getElementById(tr.dataset.detail);
+    if (!row) return;
+    const open = row.hidden;
+    row.hidden = !open;
+    tr.setAttribute("aria-expanded", String(open));
+    tr.querySelector("[data-ar-toggle]")?.setAttribute("aria-expanded", String(open));
+  }
+  panel.addEventListener("keydown", (e) => {
+    const tr = e.target.closest?.("tr[data-detail]");
+    if (tr && e.target === tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggleDetail(tr); }
+  });
+  let debounce;
+  form.q.addEventListener("input", () => { clearTimeout(debounce); debounce = setTimeout(() => { s.q = form.q.value; commit(); }, 180); });
+  form.q.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (form.q.value) { form.q.value = ""; s.q = ""; commit(); } else form.q.blur();
+  });
+  form.querySelector("[data-clear-q]").addEventListener("click", () => { form.q.value = ""; s.q = ""; commit(); form.q.focus(); });
+  form.sector.addEventListener("change", () => {
+    s.sector = form.sector.value;
+    if (s.t && s.sector && d.watchlist.find((w) => w.ticker === s.t)?.sector !== s.sector) s.t = "";
+    commit(true);
+  });
+  form.lead.addEventListener("change", () => { s.lead = form.lead.checked; commit(); });
+  form.querySelector("[data-filters-toggle]").addEventListener("click", (e) => {
+    const open = !form.hasAttribute("data-open");
+    form.toggleAttribute("data-open", open);
+    e.currentTarget.setAttribute("aria-expanded", String(open));
+    measure();
+  });
+  draw();
 }
 
 // ------------------------------------------------------------------ global interactions

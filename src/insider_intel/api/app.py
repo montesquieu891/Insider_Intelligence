@@ -21,6 +21,9 @@ Design:
   from the versioned ``research_2016_2022.json`` next to this module (copied literally from
   ``docs/t4b_empirical_results_2016_2022.md``). It never reads ``data/processed/`` or
   ``data/live/`` and holds no per-ticker price series, so it also works in CI and needs no sync.
+- ``GET /api/argentina`` serves the independent Argentina watchlist collection
+  (``serving/argentina.json`` written by ``insider_intel.live.argentina``). Before its first run
+  it answers 200 with ``status = "no_data"`` and the 19 monitored issuers (never a 5xx).
 """
 
 from __future__ import annotations
@@ -42,7 +45,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from insider_intel.edgar.client import PROJECT_ROOT
-from insider_intel.live import LIVE_ROOT
+from insider_intel.live import LIVE_ROOT, argentina
 from insider_intel.live.sync import EDGAR_COMPANY_URL, SERVING_DIRNAME, SERVING_TABLES
 
 DEFAULT_SERVING_DIR = LIVE_ROOT / SERVING_DIRNAME
@@ -223,6 +226,16 @@ def research_payload() -> dict[str, Any]:
     return copy.deepcopy(_research())
 
 
+def argentina_payload(serving_dir: Path, t: dict[str, pl.DataFrame] | None
+                      ) -> dict[str, Any]:
+    """``GET /api/argentina`` (== ``dist/data/argentina.json``): the Argentina watchlist +
+    ``has_dossier`` per issuer, true only if the active Radar sync has a dossier for it."""
+    dossier: set[str] = set()
+    if t and "issuers" in t:
+        dossier = set(t["issuers"]["issuer_cik"].drop_nulls().to_list())
+    return argentina.serve_payload(serving_dir, dossier)
+
+
 def create_app(serving_dir: Path | None = None, web_dir: Path | None = None) -> FastAPI:
     serving = Path(serving_dir or os.environ.get("INSIDER_INTEL_SERVING_DIR")
                    or DEFAULT_SERVING_DIR)
@@ -310,6 +323,11 @@ def create_app(serving_dir: Path | None = None, web_dir: Path | None = None) -> 
     @app.get("/api/research")
     def research() -> dict[str, Any]:
         return research_payload()
+
+    @app.get("/api/argentina")
+    def argentina_watchlist() -> dict[str, Any]:
+        loaded = store.load() and store.meta is not None
+        return argentina_payload(serving, store.tables if loaded else None)
 
     # ---- T6 web MVP (static SPA; registered after /api/* and /health) ----------------------
     if (web / "index.html").is_file():
