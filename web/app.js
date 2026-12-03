@@ -1589,6 +1589,8 @@ function arTags(x) {
   if (x.is_ten_percent_only) t.push(["10%", "Reportante sólo 10% owner (no officer ni director)"]);
   if (x.is_joint_filing) t.push(["joint", "Varios reportantes en el mismo Form 4"]);
   if (x.missing_acceptance_datetime) t.push(["s/ acceptance", "Sin ACCEPTANCE-DATETIME en el SGML"]);
+  if (x.price_currency === "ARS") t.push(["ARS", "Precio declarado en pesos argentinos: fuera de los totales en USD"]);
+  else if (x.price_converted_from_ars) t.push(["ARS→USD", "Precio en pesos convertido a USD por el reportante (ver footnote)"]);
   return t.length ? html`<span class="tags">${t.map(([l, title]) => html`<span class="tag" title="${title}">${l}</span>`)}</span>` : "";
 }
 function arOp(x, labels) {
@@ -1615,6 +1617,8 @@ function arDetail(x, labels) {
       <dt>Tenencia posterior</dt><dd><span class="num">${fmtShares(x.shares_owned_following)}</span> ${x.direct_or_indirect === "I" ? html`<span class="muted">indirecta${x.nature_of_ownership ? ` · ${x.nature_of_ownership}` : ""}</span>` : x.direct_or_indirect === "D" ? html`<span class="muted">directa</span>` : ""}</dd>
       <dt>Formulario</dt><dd><span class="mono">${x.document_type || "4"}</span> · ${secLink(x.sec_url, x.accession_number, "mono sec")}${x.amends_accession ? html` <span class="muted">enmienda de</span> <span class="mono">${x.amends_accession}</span>` : ""}</dd>
       <dt>Régimen</dt><dd>${x.regime}${x.regime === "FPI" ? html` <span class="muted">· Section 16 por HFIAA</span>` : ""}</dd>
+      ${x.price_currency === "ARS" ? html`<dt>Moneda del precio</dt><dd>ARS declarado · monto <span class="num">ARS ${nfInt.format(Math.round(x.value_ars || 0))}</span> <span class="muted">(fuera de los totales en USD)</span></dd>`
+        : x.price_converted_from_ars ? html`<dt>Moneda del precio</dt><dd>USD convertido desde ARS por el reportante</dd>` : ""}
     </dl>
     ${(x.footnotes || []).length ? html`<ul class="cite-list">${x.footnotes.map((f) => html`<li class="cite"><div class="cite__head"><span class="cite__src">footnote ${f.id}</span></div>
       <blockquote class="cite__quote">${f.text}</blockquote></li>`)}</ul>` : html`<p class="cite__field muted">Sin footnotes en la transacción.</p>`}
@@ -1635,8 +1639,12 @@ function arRow(x, labels) {
     <td class="c-buyer">${arInsider(x)}</td>
     <td class="c-op"><div class="cell-stack">${arOp(x, labels)}${arTags(x)}</div></td>
     <td class="c-shares r" data-label="Acciones"><span class="num">${fmtShares(x.shares)}</span><span class="sub ar-sec-title" title="${x.security_title || ""}">${x.security_title || ""}</span></td>
-    <td class="c-price r" data-label="Precio"><span class="num">${isNil(x.price) ? "—" : fmtPrice(x.price)}</span></td>
-    <td class="c-usd r"><span class="usd" title="${fmtUsdFull(x.value_usd)}">${fmtUsd(x.value_usd)}</span></td>
+    <td class="c-price r" data-label="Precio"><span class="num">${isNil(x.price) ? "—" : x.price_currency === "ARS" ? `ARS ${nfShares.format(x.price)}` : fmtPrice(x.price)}</span></td>
+    <td class="c-usd r">${x.price_currency === "ARS"
+      ? html`<span class="usd muted" title="ARS ${nfInt.format(Math.round(x.value_ars || 0))} declarados en pesos">—</span><span class="sub">en ARS</span>`
+      : isNil(x.value_usd) && !x.is_open_market_buy && !x.is_open_market_sell
+        ? html`<span class="usd muted" title="No aplica: el código ${x.transaction_code || "?"} no es una operación de mercado">—</span>`
+        : html`<span class="usd" title="${fmtUsdFull(x.value_usd)}">${fmtUsd(x.value_usd)}</span>`}</td>
     <td class="c-sec"><div class="cell-stack">${secLink(x.sec_url, "SEC.gov", "sec")}
       <button class="disclose" type="button" data-ar-toggle="${id}" aria-expanded="false" aria-controls="${id}">Detalle</button></div></td>
   </tr>${detailRow(id, 8, arDetail(x, labels))}`;
@@ -1727,7 +1735,7 @@ async function renderArgentina(qs, token) {
       </form>
     </div>
     <div id="ar-panel"></div>
-    <p class="note">${d.rules?.open_market_buy ? html`<b>Compra abierta:</b> ${d.rules.open_market_buy}. ` : ""}${d.rules?.amendments_4a ? html`<b>4/A:</b> ${d.rules.amendments_4a}. ` : ""}Montos y precios son los declarados en cada Form 4
+    <p class="note">${d.rules?.open_market_buy ? html`<b>Compra abierta:</b> ${d.rules.open_market_buy}. ` : ""}${d.rules?.amendments_4a ? html`<b>4/A:</b> ${d.rules.amendments_4a}. ` : ""}${d.rules?.currency ? html`<b>Moneda:</b> ${d.rules.currency}${d.n_rows_price_in_ars ? ` (${plural(d.n_rows_price_in_ars, "fila", "filas")} en ARS en la ventana)` : ""}. ` : ""}Montos y precios son los declarados en cada Form 4
       (pueden ser ADS o acciones locales: ver el título bajo la cantidad). ${d.generated_at_utc ? html`Generado <span class="mono">${d.generated_at_utc.slice(0, 16).replace("T", " ")} UTC</span> sobre filings desde <span class="mono">${d.window_start}</span>.` : ""}</p></div>`.s;
 
   const arRoot = document.getElementById("ar-root");

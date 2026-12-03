@@ -184,6 +184,14 @@ FILINGS = [
     F4("0008800004-26-000001", GGAL, "GRUPO FINANCIERO GALICIA SA", "GGAL",
        [Own("0008800004", "MORET SILVESTRE", director=True)],
        [Tx("P", "2026-07-08", "224000", "5.36")], "20260713194600", listed_by=(YPF,)),
+    # IRSA-style sale declared in pesos (no conversion) next to one the filer converted to USD:
+    # both are S rows; only the converted one carries value_usd
+    F4("0008800004-26-000002", GGAL, "GRUPO FINANCIERO GALICIA SA", "GGAL",
+       [Own("0008800004", "MORET SILVESTRE", director=True)],
+       [Tx("S", "2026-11-05", "1000", "2156.03", ad="D", fn="F1"),
+        Tx("S", "2026-11-05", "200", "1.45", ad="D", fn="F2")], "20261106170000",
+       footnotes={"F1": "The price reported is in Argentine pesos.",
+                  "F2": "Price converted from Argentine pesos to U.S. dollars at the BNA rate."}),
     # MELI filing already cached by the Radar sync: read from raw/filings/, no request
     F4("0008800005-26-000001", MELI, "MERCADOLIBRE INC", "MELI",
        [Own("0008800005", "GALPERIN MARCOS", director=True, officer=True,
@@ -297,12 +305,12 @@ def test_run_isolated_window_and_cache(ar_run: dict[str, Any]) -> None:
     assert not any(RADAR_CACHED in u for u in first)  # reused from the Radar cache
     assert p["from_radar_cache"] == 1
     fetched = [u for u in first if u.endswith(".txt")]
-    assert len(fetched) == len({u.rsplit("/", 1)[-1] for u in fetched}) == 9  # once each
+    assert len(fetched) == len({u.rsplit("/", 1)[-1] for u in fetched}) == 10  # once each
     stored = sorted(q.name for q in (live_root / "raw" / "argentina").rglob("*.txt"))
-    assert len(stored) == 9 and f"{RADAR_CACHED}.txt" not in stored
+    assert len(stored) == 10 and f"{RADAR_CACHED}.txt" not in stored
     assert p["window_start"] == "2026-03-09" and p["window_end"] == "2026-12-03"
     assert p["skipped_as_reporting_owner"] == 1 and p["failures"] == []
-    assert p["total_form4_filings"] == 9
+    assert p["total_form4_filings"] == 10
     # idempotent: fresh submissions + immutable filings -> the next run only retries the 16
     # unavailable submissions JSON, never a filing
     second = ar_run["second"]
@@ -356,12 +364,39 @@ def test_p_vs_s_vs_other_codes(ar_run: dict[str, Any]) -> None:
     assert {y["accession_number"] for y in buys} == {
         "0008800001-26-000001", "0008800002-26-000001", "0008800001-26-000004",
         "0008800003-26-000001", "0008800004-26-000001", RADAR_CACHED}
-    assert p["total_buys_p"] == 6 and p["total_sells_s"] == 1
+    assert p["total_buys_p"] == 6 and p["total_sells_s"] == 3
     assert p["total_buys_usd"] == pytest.approx(150 + 30000 + 41000 + 1_250_000 + 1_200_640
                                                 + 19000)
-    assert p["issuers_with_buys"] == 3 and p["codes"] == {"P": 6, "S": 1, "M": 1, "A": 1}
+    assert p["issuers_with_buys"] == 3 and p["codes"] == {"P": 6, "S": 3, "M": 1, "A": 1}
     accs = [y["acceptance_utc"] for y in p["transactions"]]
     assert accs == sorted(accs, reverse=True)
+
+
+def test_price_currency_is_read_from_footnotes_never_guessed() -> None:
+    pc = ar.price_currency
+    assert pc(["The price reported is in Argentine pesos."])[:2] == ("ARS", False)
+    assert pc(["Precio en pesos argentinos"])[:2] == ("ARS", False)
+    for t in ["The price was converted to U.S. dollars from Argentine Pesos.",
+              "U.S. Dollar (USD) equivalent of Argentine Pesos at the closing rate",
+              "converted from Argentine pesos to U.S. dollars"]:
+        assert pc([t])[:2] == ("USD", True)
+    # no currency evidence at all (e.g. YPF award vesting at a peso-looking price): USD as filed
+    assert pc(["Represents the vesting of share awards.", ""]) == ("USD", False, None)
+
+
+def test_price_declared_in_ars_never_enters_usd_totals(ar_run: dict[str, Any]) -> None:
+    p = ar_run["p1"]
+    ars, conv = _rows(p, "0008800004-26-000002")
+    assert ars["is_open_market_sell"] and ars["price_currency"] == "ARS"
+    assert ars["value_usd"] is None and ars["value_ars"] == 2_156_030.0
+    assert "Argentine pesos" in ars["price_currency_evidence"]
+    assert conv["price_currency"] == "USD" and conv["price_converted_from_ars"]
+    assert conv["value_usd"] == 290.0 and conv["value_ars"] is None
+    assert p["total_sells_usd"] == pytest.approx(15500 + 290)
+    assert (p["n_rows_price_in_ars"], p["n_sells_price_in_ars"], p["n_buys_price_in_ars"]) == (
+        1, 1, 0)
+    w = {x["ticker"]: x for x in p["watchlist"]}
+    assert w["GGAL"]["n_sells_s"] == 2 and w["GGAL"]["sells_usd"] == 290.0
 
 
 def test_watchlist_summary(ar_run: dict[str, Any]) -> None:

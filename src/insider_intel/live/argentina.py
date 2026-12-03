@@ -28,6 +28,14 @@ Pipeline (SEC EDGAR only, same ``SecClient``: ``SEC_USER_AGENT``, global rate li
    restated by a matched 4/A are dropped (never counted twice) and the 4/A row carries
    ``is_amended_4a`` + ``amends_accession``. Plan / role / timing facts are informative flags,
    never filters.
+5. Currency, from literal evidence only (observed 2026-12-03): most Argentine filers convert
+   the peso price to USD and say so in a footnote ("converted to U.S. dollars", "USD
+   equivalent of Argentine Pesos"), but some declare the peso price itself ("The price reported
+   is in Argentine pesos", IRSA). A row whose transaction footnotes / remarks mention pesos
+   without any conversion wording gets ``price_currency = "ARS"``: its amount goes to
+   ``value_ars`` and never into a USD total. ``value_usd`` exists only for open-market ``P`` /
+   ``S`` rows (an award or tax-withholding price is not a trade, and some carry an undeclared
+   local price).
 """
 
 from __future__ import annotations
@@ -36,6 +44,7 @@ import argparse
 import json
 import logging
 import os
+import re
 import sys
 import time as _time
 from collections import Counter, defaultdict
@@ -62,6 +71,10 @@ RAW_DIRNAME = "raw/argentina"
 SCHEMA_VERSION = 1
 FOOTNOTE_MAX_CHARS = 700
 SUBMISSIONS_PAGE_URL = "https://data.sec.gov/submissions/{name}"
+MARKET_CODES = frozenset({"P", "S"})
+ARS_RE = re.compile(r"argentine\s+pesos?|pesos\s+argentinos|\bARS\b|\bAR\s?\$", re.IGNORECASE)
+CONVERTED_RE = re.compile(r"convert|equivalent|exchange\s+rate|tipo\s+de\s+cambio",
+                          re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -139,6 +152,9 @@ RULES_TEXT: dict[str, str] = {
     "flags": "is_10b5_1, is_amended_4a, is_ten_percent_only, is_c_level, is_director y "
              "pre_market_et son etiquetas informativas: nunca ocultan una fila",
     "window": "filingDate de submissions dentro de los últimos window_days días",
+    "currency": "value_usd sólo para P y S; si una footnote o los remarks mencionan pesos "
+                "argentinos sin ninguna conversión, el precio es ARS: el monto va a value_ars "
+                "y queda fuera de los totales en USD",
 }
 SCOPE_NOTE = ("Datos directos de Form 4 en SEC EDGAR (incluye ADRs de emisores privados "
               "extranjeros bajo la regla HFIAA vigente desde marzo de 2026) con filtrado mínimo. "
@@ -254,6 +270,16 @@ def _iso(d: date | None) -> str | None:
     return d.isoformat() if d else None
 
 
+def price_currency(texts: Sequence[str]) -> tuple[str, bool, str | None]:
+    """-> (``"USD"`` | ``"ARS"``, converted_from_ars, literal evidence). Never guessed: ARS only
+    if the filer mentions pesos without any conversion wording."""
+    joined = " ".join(t for t in texts if t)
+    if not ARS_RE.search(joined):
+        return "USD", False, None
+    ev = rules.excerpt(joined, 300)
+    return ("USD", True, ev) if CONVERTED_RE.search(joined) else ("ARS", False, ev)
+
+
 def _ten_percent_only(o: Any) -> bool:
     return bool(o.is_ten_percent_owner) and not (o.is_director or o.is_officer)
 
@@ -287,6 +313,9 @@ def build_rows(results: Sequence[ArResult], window: tuple[date, date]
             code = (tx.transaction_code or "").strip().upper() or None
             shares, price = _num(tx.shares), _num(tx.price_per_share)
             valid = tx.has_valid_positive_shares and tx.has_valid_positive_price
+            currency, converted, cur_ev = price_currency(
+                [*tx.transaction_footnote_texts, m.remarks or ""])
+            amount = round(shares * price, 2) if valid and shares and price else None
             fn_10b5 = bool(tx.flags.fn_mentions_10b5_1)
             box_10b5 = m.aff_10b5_one is True
             rows.append({
@@ -304,7 +333,10 @@ def build_rows(results: Sequence[ArResult], window: tuple[date, date]
                 "acquired_disposed": tx.acquired_disposed_code,
                 "security_title": tx.security_title,
                 "shares": shares, "price": price,
-                "value_usd": round(shares * price, 2) if valid and shares and price else None,
+                "price_currency": currency, "price_converted_from_ars": converted,
+                "price_currency_evidence": cur_ev,
+                "value_usd": amount if currency == "USD" and code in MARKET_CODES else None,
+                "value_ars": amount if currency == "ARS" else None,
                 "shares_owned_following": _num(tx.shares_owned_following),
                 "direct_or_indirect": tx.direct_or_indirect,
                 "nature_of_ownership": tx.nature_of_ownership,
@@ -367,7 +399,8 @@ def no_data_payload(window_days: int = DEFAULT_DAYS) -> dict[str, Any]:
         "window_days": window_days, "window_start": None, "window_end": None,
         "issuers_monitored": len(WATCHLIST), "issuers_with_buys": 0, "total_buys_p": 0,
         "total_buys_usd": 0.0, "total_sells_s": 0, "total_sells_usd": 0.0,
-        "total_form4_filings": 0, "total_transactions": 0, "last_form4": None,
+        "total_form4_filings": 0, "total_transactions": 0, "n_rows_price_in_ars": 0,
+        "n_buys_price_in_ars": 0, "n_sells_price_in_ars": 0, "last_form4": None,
         "scope_note": SCOPE_NOTE, "rules": RULES_TEXT, "sectors": SECTORS,
         "code_labels": CODE_LABELS,
         "watchlist": [{**watchlist_entry(w), "n_buys_p": 0, "buys_usd": 0.0, "n_sells_s": 0,
@@ -435,6 +468,9 @@ def build_payload(rows: list[dict[str, Any]], results: Sequence[ArResult],
         "total_sells_s": len(sells),
         "total_sells_usd": round(sum(x["value_usd"] or 0.0 for x in sells), 2),
         "total_form4_filings": len(ok), "total_transactions": len(rows),
+        "n_rows_price_in_ars": sum(x["price_currency"] == "ARS" for x in rows),
+        "n_buys_price_in_ars": sum(x["price_currency"] == "ARS" for x in buys),
+        "n_sells_price_in_ars": sum(x["price_currency"] == "ARS" for x in sells),
         "last_form4": ({"ticker": last_w["ticker"], "acceptance_et":
                         last_w["last_form4_acceptance_et"], "filing_date":
                         last_w["last_form4_date"]} if last_w else None),
