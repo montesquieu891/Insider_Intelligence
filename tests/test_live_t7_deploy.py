@@ -7,6 +7,8 @@ alert deliveries go through ``httpx.MockTransport``.
 
 from __future__ import annotations
 
+import hashlib
+import inspect
 import json
 import logging
 import warnings
@@ -19,7 +21,9 @@ import httpx
 import polars as pl
 import pytest
 
+from insider_intel.api import app as app_module
 from insider_intel.api.app import DEFAULT_WEB_DIR, create_app
+from insider_intel.edgar.client import PROJECT_ROOT
 from insider_intel.lakehouse.offline import no_network_guard
 from insider_intel.live import alerts, export_static
 from insider_intel.live import sync as live_sync
@@ -63,6 +67,10 @@ def exported(synced: dict[str, Any], tmp_path_factory: pytest.TempPathFactory  #
                       for p in (out / "data" / "companies").glob("*.json")},
         "insiders": {p.stem: api.get(f"/api/insiders/{p.stem}").json()
                      for p in (out / "data" / "insiders").glob("*.json")},
+        "research": api.get("/api/research"),
+        # The study endpoint needs no sync at all (CI has no data/processed/ nor data/live/).
+        "research_no_sync": TestClient(create_app(out.parent / "no-serving-dir")).get(
+            "/api/research"),
     }
     return {"out": out, "report": report, "api": answers}
 
@@ -74,7 +82,7 @@ def _load(p: Path) -> Any:
 def test_export_writes_every_file(exported: dict[str, Any], synced: dict[str, Any]  # noqa: F811
                                   ) -> None:
     out, rep = exported["out"], exported["report"]
-    for name in ("health", "funnel", "clusters", "singles", "manifest"):
+    for name in ("health", "funnel", "clusters", "singles", "manifest", "research"):
         assert (out / "data" / f"{name}.json").is_file()
     issuers = set(pl.read_parquet(synced["serving"] / "issuers.parquet")["issuer_cik"])
     owners = set(pl.read_parquet(synced["serving"] / "insiders.parquet")["owner_cik"])
@@ -86,6 +94,10 @@ def test_export_writes_every_file(exported: dict[str, Any], synced: dict[str, An
     m = _load(out / "data" / "manifest.json")
     assert m["mode"] == "static" and m["issuer_ciks"] == sorted(issuers)
     assert m["owner_ciks"] == sorted(owners) and m["stale_after_hours"] == 48
+    assert m["datasets"]["research"] == {
+        "file": "research.json", "schema_version": 1,
+        "source_report": "docs/t4b_empirical_results_2016_2022.md"}
+    assert rep.research_bytes == (out / "data" / "research.json").stat().st_size > 10_000
     assert not (out.parent / "dist.tmp-export").exists()
 
 
@@ -189,6 +201,217 @@ def test_export_cli_reports_files_and_size(synced: dict[str, Any], tmp_path: Pat
     assert rc == 0 and "files" in msg and " MB " in msg
     assert export_static.main(["--serving-dir", str(tmp_path / "none"),
                                "--out-dir", str(tmp_path / "x")]) == 2
+
+
+# ----------------------------------------------------------------------------
+# Study 2016-2022 (GET /api/research == dist/data/research.json)
+# ----------------------------------------------------------------------------
+
+REPORT = PROJECT_ROOT / "docs" / "t4b_empirical_results_2016_2022.md"
+TRIALS = PROJECT_ROOT / "docs" / "trials_log.md"
+
+
+def _report_tables() -> dict[str, list[list[list[str]]]]:
+    """Body rows of every Markdown table of the report, keyed by section number ("3", "4"...)."""
+    out: dict[str, list[list[list[str]]]] = {}
+    sec, in_table = None, False
+    for line in REPORT.read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            sec, in_table = line[3:].split(".")[0], False
+            out[sec] = []
+            continue
+        if sec is None or not line.startswith("|"):
+            in_table = False
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if set("".join(cells)) <= set("-: "):
+            continue  # separator row
+        if not in_table:  # header row
+            out[sec].append([])
+            in_table = True
+            continue
+        out[sec][-1].append(cells)
+    return out
+
+
+def _p(s: str | None) -> str:  # JSON literal -> report cell ("+1.10" -> "+1.10 %")
+    return "—" if s is None else f"{s} %"
+
+
+def _c(n: int) -> str:
+    return f"{n:,}"
+
+
+def _d(s: str | None) -> str:
+    return "—" if s is None else s
+
+
+def _stat(r: dict[str, Any]) -> list[str]:
+    return [r["label"], _c(r["n"]), _p(r["mean"]), _p(r["median"]), _p(r["win_rate"]),
+            f"[{_p(r['ci95'][0])}, {_p(r['ci95'][1])}]", r["t"], r["p"]]
+
+
+@pytest.fixture(scope="module")
+def research(exported: dict[str, Any]) -> dict[str, Any]:
+    r = exported["api"]["research"]
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/json")
+    return r.json()
+
+
+def test_research_endpoint_serves_every_section_without_sync(exported: dict[str, Any],
+                                                             research: dict[str, Any]) -> None:
+    assert set(research) == {
+        "schema_version", "dataset", "notice", "study", "trials_log", "sample", "return_anatomy",
+        "ctpr", "incremental", "secondary_family", "by_set", "by_year", "survival"}
+    no_sync = exported["api"]["research_no_sync"]
+    assert no_sync.status_code == 200 and no_sync.json() == research
+    assert app_module.research_payload() == research
+    # Versioned next to the API module: never data/processed/ (absent in CI) nor data/live/.
+    assert app_module.RESEARCH_PATH.parent == Path(app_module.__file__).parent
+    assert "processed" not in inspect.getsource(export_static.export)
+
+
+def test_research_static_file_is_byte_identical_to_the_endpoint(exported: dict[str, Any]) -> None:
+    static = (exported["out"] / "data" / "research.json").read_bytes()
+    assert static == exported["api"]["research"].content
+
+
+def test_research_headline_figures_match_the_report(research: dict[str, Any]) -> None:
+    R = research
+    a = {r["id"]: r for r in R["return_anatomy"]["rows"]}
+    assert (a["open_gap"]["mean"], a["open_gap"]["t"], a["open_gap"]["p"]) == ("+1.10", "4.25",
+                                                                              "5.7e-05")
+    assert a["open_gap"]["capturable"] is False and a["bhar_20"]["capturable"] is True
+    assert (a["bhar_20"]["mean"], a["bhar_20"]["t"]) == ("+0.61", "0.74")
+    assert (a["bhar_60"]["mean"], a["bhar_60"]["t"]) == ("+3.56", "1.43")
+    assert [r["p_holm"] for r in R["ctpr"]["primary_family"]["rows"]] == ["0.9140"] * 4
+    fam = [r for r in R["secondary_family"]["rows"] if r["family"] == "secondary"]
+    assert len(fam) == 10 and all(float(r["q_bh"]) >= 0.05 for r in fam)
+    ew20 = sorted((r for r in R["ctpr"]["costs"]["rows"] if (r["weights"], r["h"]) == ("EW", 20)),
+                  key=lambda r: r["cost_bps"])
+    assert [(r["cost_bps"], r["sharpe"]) for r in ew20] == [
+        (0, "0.61"), (20, "0.53"), (50, "0.40"), (100, "0.19")]
+    assert {r["dsr"] for r in R["ctpr"]["costs"]["rows"]} == {"0.00"}
+    assert (R["ctpr"]["costs"]["dsr_n"], R["ctpr"]["costs"]["dsr_var_sr"]) == (26, "2.65e-03")
+    assert R["incremental"]["matching"]["matched_1to1"] == 943
+    s = R["survival"]
+    assert (s["missing_events"], s["late_gt_180d"], s["missing_price_ge_2"]) == (868, 849, 759)
+    low = {(b["h"], b["scenario"]): b["bhar_mean"] for b in s["bounds"]}
+    assert (low[(20, "s3_extreme_lower")], low[(60, "s3_extreme_lower")]) == ("-2.70", "-0.97")
+    st = R["study"]
+    assert st["period"] == {"start": "2016-01", "end": "2022-12", "months": 84, "quarters": 28,
+                            "first_quarter": "2016q1", "last_quarter": "2022q4"}
+    assert R["sample"]["primary_investable_events"] == 1082
+    assert st["holdout"]["status"] == "closed" and st["holdout"]["start"] == "2023-01-01"
+    # The executive verdict of the report quotes the same figures.
+    verdict = REPORT.read_text(encoding="utf-8")
+    assert "Sharpe anual 0.61 / 0.53 / 0.40 / 0.19 (0/20/50/100 bps)" in verdict
+    assert "H=60 +3.56 % → -0.97 %" in verdict and "p Holm = 0.9140" in verdict
+
+
+def test_research_tables_are_literal_copies_of_the_report(research: dict[str, Any]) -> None:
+    R, T = research, _report_tables()
+    sets = [[s["set"], _c(s["events"]), _c(s["with_entry_bar"]), _c(s["without_valid_entry"]),
+             *(" / ".join(str(h[k]) for k in ("ok", "censored", "truncated"))
+               for h in s["horizons"].values())] for s in R["sample"]["sets"]]
+    assert sets == T["2"][0]
+    assert [_stat(r) for r in R["return_anatomy"]["rows"]] == [
+        [c[0].replace("**", ""), *c[1:]] for c in T["3"][0]]
+    assert [[f"{r['year']} BHAR H={r['h']}", *_stat(r)[1:]] for r in R["by_year"]["bhar"]] \
+        == T["3"][1]
+
+    c = R["ctpr"]
+    assert [[r["weights"], str(r["h"]), r["model"], _c(r["days"]), r["alpha_daily_bps"],
+             _p(r["alpha_annual"]), r["t"], r["p"], r["r2"],
+             *(_d(r[k]) for k in ("beta_mkt", "beta_smb", "beta_hml", "beta_mom", "beta_st_rev")),
+             str(r["nw_rule_lags"])] for r in c["regressions"]] == T["4"][0]
+    assert [[r["weights"], str(r["h"]), _p(r["alpha_annual"]), r["t"], r["p_raw"], r["p_holm"]]
+            for r in c["primary_family"]["rows"]] == T["4"][1]
+    assert [[r["weights"], str(r["h"]), _c(r["events_with_position"]), _c(r["days_ge1"]),
+             _c(r["days_ge5"]), r["avg_positions"]] for r in c["activity"]] == T["4"][2]
+    assert [[r["weights"], str(r["h"]), str(r["cost_bps"]), _p(r["ret_annual"]),
+             _p(r["ret_cum_active"]), r["sharpe"], _p(r["alpha_net_annual"]), r["t_alpha"],
+             r["dsr"]] for r in c["costs"]["rows"]] == T["4"][3]
+
+    i = R["incremental"]
+    assert [list(b.values()) for b in i["balance_1to1"]] == T["5"][0]
+    assert [[r["matching"], str(r["h"]), _c(r["pairs"]), _p(r["bhar_cluster"]),
+             _p(r["bhar_control"]), _p(r["diff_mean"]), _p(r["diff_median"]), r["t"], r["p"],
+             r["p_wilcoxon"], r["p_permutation"]] for r in i["matched_differential"]] == T["5"][1]
+    assert [[r["dependent"], r["spec"], _c(r["n"]), _c(r["issuers"]), _c(r["months"]),
+             _p(r["beta_is_cluster"]), _p(r["se_two_way"]), _p(r["se_ols"]), r["t"], r["p"]]
+            for r in i["regression"]["rows"]] == T["5"][2]
+    rep = REPORT.read_text(encoding="utf-8")
+    assert f"`{i['regression']['formula']}`" in rep
+    assert "**1:1 → 943 de 1082**" in rep and "**$M_2$ limpio: 6755.**" in rep
+
+    assert [[r["test"], r["family"], r["method"], _c(r["n"]), _p(r["estimate"]), r["t"],
+             r["p_raw"], _d(r["q_bh"]), r["q_bh_extended"]]
+            for r in R["secondary_family"]["rows"]] == T["6"][0]
+    assert [[r["set"], _c(r["events"]), _p(r["bhar_20"]), r["t_bhar_20"],
+             _p(r["alpha7f_ew_20"]), _d(r["t_alpha_20"]), _p(r["bhar_60"]), r["t_bhar_60"],
+             _p(r["alpha7f_ew_60"]), _d(r["t_alpha_60"])] for r in R["by_set"]] == T["6"][1]
+
+    s = R["survival"]
+    assert [[g["group"], _c(g["events"]), _c(g["price_ge_2"]), g["investable_estimated"]]
+            for g in s["groups"]] == T["7"][0]
+    assert [[str(b["h"]), b["scenario"], _c(b["observed"]), b["imputed_effective"],
+             _p(b["bhar_mean"]), _p(b["change_vs_observed"])] for b in s["bounds"]] == T["7"][1]
+    assert s["reading"] in rep and s["imputations"] in rep and s["timing_definition"] in rep
+
+
+def test_research_derived_year_coverage_reconciles_with_the_report(
+        research: dict[str, Any]) -> None:
+    cov = research["by_year"]["coverage"]
+    assert cov["provenance"]["kind"] == "derived"  # not in the report: labelled as such
+    rows = cov["rows"]
+    assert [r["year"] for r in rows] == list(range(2016, 2023))
+    per_year = {r["set"]: r["events"] for r in research["by_set"] if r["set"].isdigit()}
+    assert {str(r["year"]): r["executable"] for r in rows} == per_year
+    assert sum(r["executable"] for r in rows) == research["sample"]["primary_investable_events"]
+    assert sum(r["missing_no_executable_price"] for r in rows) == 868
+    assert sum(r["missing_late_gt_180d"] for r in rows) == 849
+    for r in rows:
+        e, m = r["executable"], r["missing_no_executable_price"]
+        assert r["coverage_pct"] == f"{100 * e / (e + m):.1f}"
+
+
+def test_research_traceability_hashes_and_trials_log(research: dict[str, Any]) -> None:
+    st = research["study"]
+    for ref in (st["protocol"], st["amendment_03d"]):
+        assert hashlib.sha256((PROJECT_ROOT / ref["doc"]).read_bytes()).hexdigest() == ref["sha256"]
+        assert ref["sha256"] in REPORT.read_text(encoding="utf-8")
+    log = research["trials_log"]
+    lines = [ln for ln in TRIALS.read_text(encoding="utf-8").splitlines()
+             if ln.startswith("- 2026-") and "T4b `evaluate`" in ln]
+    assert log["runs_logged"] == len(lines) == len(log["runs"]) == 3
+    for run, ln in zip(log["runs"], lines, strict=True):
+        assert ln.startswith(f"- {run['at']} ") and f"config `{run['config']}`" in ln
+        assert f"N portafolios brutos = {run['n_trials']}" in ln
+        assert f"commit `{run['commit']}`" in ln
+    assert log["runs"][-1]["config"] == log["config"] == "56018a024ef7d9fd"
+    assert log["n_trials_dsr"] == 26
+
+
+def test_research_has_no_per_ticker_price_series(research: dict[str, Any]) -> None:
+    forbidden = {"open", "high", "low", "close", "adj_close", "prices", "price_series", "bars",
+                 "series", "dates", "returns", "daily"}
+
+    def walk(x: Any, path: str) -> None:
+        if isinstance(x, dict):
+            assert not forbidden & {k.lower() for k in x}, path
+            for k, v in x.items():
+                walk(v, f"{path}.{k}")
+        elif isinstance(x, list):
+            assert len(x) <= 32, f"{path}: {len(x)} items (aggregates only)"
+            for k, v in enumerate(x):
+                walk(v, f"{path}[{k}]")
+
+    walk(research, "$")
+    # The only tickers are the 4 issuers the report lists as having no computable return.
+    tickers = [r["ticker"] for r in research["sample"]["issuers_without_return"]]
+    assert tickers == ["AVZO", "CBIO", "VATE", "TH"]
+    assert len(json.dumps(research)) < 80_000
 
 
 # ----------------------------------------------------------------------------

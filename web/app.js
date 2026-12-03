@@ -151,6 +151,7 @@ const apiSource = {
   singles: (p) => api("/api/radar/singles", p),
   company: (cik) => api(`/api/companies/${cik}`),
   insider: (cik) => api(`/api/insiders/${cik}`),
+  research: () => api("/api/research"),
 };
 
 // ---- static source: same semantics as api/app.py (_cluster_filters, _search, _days, _sorted)
@@ -238,6 +239,7 @@ const staticSource = {
     if (!(await manifest()).owners.has(cik)) throw new ApiError(404, `insider ${cik} has no Form 4 P rows in the window`);
     return staticJson(`insiders/${cik}.json`);
   },
+  research: () => staticJson("research.json"),
 };
 const source = DATA_MODE === "static" ? staticSource : apiSource;
 
@@ -375,6 +377,7 @@ const routes = [
   [/^#\/company\/(\d{1,10})$/, (m, t) => renderCompany(cik10(m[1]), t)],
   [/^#\/insider\/(\d{1,10})$/, (m, t) => renderInsider(cik10(m[1]), t)],
   [/^#\/funnel$/, (m, t) => renderFunnel(m, t)],
+  [/^#\/research$/, (m, t) => renderResearch(t)],
 ];
 let navToken = 0;
 let inAppNavs = 0;
@@ -385,7 +388,7 @@ async function route() {
   for (const [re, fn] of routes) {
     const m = hash.match(re);
     if (!m) continue;
-    const section = hash.startsWith("#/funnel") ? "funnel" : "radar";
+    const section = hash.startsWith("#/funnel") ? "funnel" : hash.startsWith("#/research") ? "research" : "radar";
     document.querySelectorAll("[data-nav]").forEach((a) => {
       if (a.dataset.nav === section) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
@@ -1004,6 +1007,7 @@ async function renderFunnel(_m, token) {
             <em>salto de apertura</em> posterior a la publicación, del cierre previo a la apertura de la sesión de entrada. Ese tramo ocurre antes de que
             se pueda operar sobre el filing, así que no es capturable. Ninguno de los 4 alfas primarios a 20 y 60 sesiones fue distinto de cero tras
             corregir por multiplicidad (Holm, FWER 5 %), y el período 2023–2026 sigue cerrado como holdout fuera de muestra.</p>
+          <p><a href="#/research">Ver el estudio completo: anatomía del retorno, alfas, clusters vs. individuales y sesgo de supervivencia →</a></p>
           <h3>Qué no hace</h3>
           <p>No promete alfa a 20–60 días, no emite recomendaciones de inversión, no calcula scores y no usa precios de mercado: los montos son los
             declarados en cada Form 4 y cada fila enlaza a su filing oficial en SEC.gov.</p>
@@ -1015,6 +1019,524 @@ async function renderFunnel(_m, token) {
         </aside>
       </div>
     </section>`.s;
+}
+
+// ------------------------------------------------------------------ view: Study 2016–2022
+// Every figure comes from GET /api/research (data/research.json in static mode), which copies
+// docs/t4b_empirical_results_2016_2022.md literally: numbers travel as the report's own strings
+// ("+1.10", "0.9140", "5.7e-05"). This view only swaps the decimal point for a comma and never
+// rounds, so the page and the report cannot disagree. Charts are plain HTML/CSS + one inline SVG.
+let researchCache = null;
+function getResearch() {
+  if (!researchCache) researchCache = source.research().catch((e) => { researchCache = null; throw e; });
+  return researchCache;
+}
+
+const NB = " ";
+const SUP = { "-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" };
+const groupEs = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+const ri = (n) => (isNil(n) ? "—" : groupEs(n)); // 1082 -> "1.082"
+function rv(s) { // literal report number -> es display, digits untouched ("-0.43" -> "−0,43")
+  if (isNil(s)) return "—";
+  const [m, e] = String(s).toLowerCase().split("e");
+  const body = m.replace("-", "−").replace(".", ",");
+  return e === undefined ? body : `${body}×10${[...String(Number(e))].map((c) => SUP[c] || "").join("")}`;
+}
+const rp = (s) => (isNil(s) ? "—" : `${rv(s)}${NB}%`);
+const fv = (s) => Number.parseFloat(s);
+// Report prose keeps its Markdown `code` spans: render them as mono text (still escaped).
+const mdCode = (s) => html`${String(s || "").split("`").map((t, i) => (i % 2 ? html`<span class="mono">${t}</span>` : t))}`;
+const sig = (p) => fv(p) < 0.05;
+const hLabel = (h) => `H${NB}=${NB}${h}`;
+const tp = (t, p) => html`<span class="num">t${NB}=${NB}${rv(t)}</span> <span class="muted num">p${NB}=${NB}${rv(p)}</span>`;
+
+// ---- small chart kit (CSS bars on a shared linear scale; colour = meaning, never decoration)
+function niceStep(span) {
+  const raw = span / 6, mag = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 2.5, 5, 10].map((k) => k * mag).find((s) => s >= raw) || raw;
+}
+function linScale(values) {
+  const lo0 = Math.min(0, ...values), hi0 = Math.max(0, ...values);
+  const step = niceStep(hi0 - lo0 || 1);
+  const lo = Math.floor(lo0 / step) * step, hi = Math.ceil(hi0 / step) * step;
+  const x = (v) => (100 * (v - lo)) / (hi - lo || 1);
+  const ticks = [];
+  for (let v = lo; v <= hi + step / 2; v += step) ticks.push(Math.round(v * 1e6) / 1e6);
+  return { x, ticks };
+}
+const pos = (v) => `${Math.min(100, Math.max(0, v)).toFixed(2)}%`;
+function dvRow(r, sc) {
+  const z = sc.x(0), v = sc.x(r.v);
+  const left = Math.min(z, v), width = Math.max(Math.abs(v - z), 0.35);
+  return html`<div class="dv ${r.cls || ""}">
+    <div class="dv__label">${r.label}${r.sub ? html`<small>${r.sub}</small>` : ""}</div>
+    <div class="dv__track" role="img" aria-label="${r.aria}">
+      ${sc.ticks.map((t) => html`<span class="dv__grid ${t === 0 ? "dv__grid--zero" : ""}" style="left:${pos(sc.x(t))}"></span>`)}
+      <span class="dv__bar" style="left:${pos(left)};width:${width.toFixed(2)}%"></span>
+      ${r.ci ? html`<span class="dv__ci" style="left:${pos(sc.x(fv(r.ci[0])))};width:${(sc.x(fv(r.ci[1])) - sc.x(fv(r.ci[0]))).toFixed(2)}%"></span>` : ""}
+    </div>
+    <div class="dv__v"><b>${r.valueText}</b>${r.note ? html`<small>${r.note}</small>` : ""}</div>
+  </div>`;
+}
+const dvAxis = (sc, unit = "%") => html`<div class="dv dv--axis" aria-hidden="true"><span></span>
+  <div class="dv__axis">${sc.ticks.map((t) => html`<span style="left:${pos(sc.x(t))}">${rv(String(t))}${t === 0 ? "" : unit}</span>`)}</div><span></span></div>`;
+
+function tabsWire(container, onSelect) { // roving-tabindex tablist (same pattern as the radar)
+  const tabs = [...container.querySelectorAll('[role="tab"]')];
+  const select = (b) => {
+    tabs.forEach((x) => { const on = x === b; x.setAttribute("aria-selected", String(on)); x.tabIndex = on ? 0 : -1; });
+    onSelect(b);
+  };
+  tabs.forEach((b, i) => {
+    b.addEventListener("click", () => select(b));
+    b.addEventListener("keydown", (e) => {
+      const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      const next = tabs[(i + d + tabs.length) % tabs.length];
+      next.focus(); select(next);
+    });
+  });
+  return select;
+}
+function segWire(group, onSelect) {
+  const bs = [...group.querySelectorAll("button")];
+  bs.forEach((b) => b.addEventListener("click", () => {
+    bs.forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    onSelect(b);
+  }));
+}
+
+// ---- section builders
+const ANATOMY_CHART = ["pre_filing", "open_gap", "bhar_20", "bhar_60"];
+function anatomyChart(R) {
+  const rows = R.return_anatomy.rows.filter((r) => ANATOMY_CHART.includes(r.id))
+    .sort((a, b) => ANATOMY_CHART.indexOf(a.id) - ANATOMY_CHART.indexOf(b.id));
+  const sc = linScale(rows.flatMap((r) => r.ci95.map(fv)));
+  return html`<div class="dvchart">${rows.map((r) => {
+    const s = sig(r.p);
+    const gap = r.id === "open_gap";
+    return dvRow({
+      v: fv(r.mean), ci: r.ci95,
+      cls: gap ? "dv--pre" : s ? "dv--ink" : "dv--noise-ish",
+      label: html`${r.label}`,
+      sub: html`${r.capturable ? html`<span class="cap cap--yes">ejecutable</span>` : gap
+        ? html`<span class="win win--pre">Pre-market</span> <span class="cap">no capturable</span>` : html`<span class="cap">no capturable</span>`}
+        <span class="muted num">n${NB}=${NB}${ri(r.n)}</span>`,
+      aria: `${r.label}: media ${rp(r.mean)}, IC 95 % ${rp(r.ci95[0])} a ${rp(r.ci95[1])}, t ${rv(r.t)}, p ${rv(r.p)}`,
+      valueText: rp(r.mean),
+      note: html`${tp(r.t, r.p)}<span class="sigtag ${s ? "sigtag--on" : ""}">${s ? "significativo" : "dentro del ruido"}</span>`,
+    }, sc);
+  })}${dvAxis(sc)}</div>`;
+}
+
+const SR_SERIES = [["EW", 20], ["EW", 60], ["ADDV", 20], ["ADDV", 60]];
+function sharpeSvg(R, sel) {
+  const rows = R.ctpr.costs.rows;
+  const W = 360, H = 196, L = 30, Rm = 14, T = 16, B = 30;
+  const ymax = Math.ceil(Math.max(...rows.map((r) => fv(r.sharpe))) * 10) / 10;
+  const x = (bps) => L + (bps / 100) * (W - L - Rm);
+  const y = (s) => T + (1 - s / ymax) * (H - T - B);
+  const costs = [...new Set(rows.map((r) => r.cost_bps))];
+  const series = SR_SERIES.map(([w, h]) => ({ w, h, pts: rows.filter((r) => r.weights === w && r.h === h) }));
+  const yt = []; for (let v = 0; v <= ymax + 1e-9; v += 0.2) yt.push(Math.round(v * 10) / 10);
+  const path = (pts) => pts.map((r, i) => `${i ? "L" : "M"}${x(r.cost_bps).toFixed(1)},${y(fv(r.sharpe)).toFixed(1)}`).join("");
+  const on = series.find((s) => s.w === sel[0] && s.h === sel[1]);
+  return html`<svg class="srchart" viewBox="0 0 ${W} ${H}" role="img"
+      aria-label="Sharpe anual ${on.w} ${hLabel(on.h)} por costo: ${on.pts.map((r) => `${r.cost_bps} bps ${rv(r.sharpe)}`).join(", ")}">
+    ${yt.map((v) => html`<line class="srchart__grid" x1="${L}" x2="${W - Rm}" y1="${y(v)}" y2="${y(v)}"></line>
+      <text class="srchart__tick" x="${L - 6}" y="${y(v) + 3.5}" text-anchor="end">${rv(v.toFixed(1))}</text>`)}
+    ${costs.map((c) => html`<text class="srchart__tick" x="${x(c)}" y="${H - 12}" text-anchor="middle">${c}</text>`)}
+    <text class="srchart__tick" x="${L}" y="${H - 0.5}">costo round-trip (bps) →</text>
+    ${series.filter((s) => s !== on).map((s) => html`<path class="srchart__ln" d="${path(s.pts)}"></path>`)}
+    <path class="srchart__ln srchart__ln--on" d="${path(on.pts)}"></path>
+    ${on.pts.map((r) => html`<circle class="srchart__dot" cx="${x(r.cost_bps)}" cy="${y(fv(r.sharpe))}" r="3.2"></circle>
+      <text class="srchart__v" x="${x(r.cost_bps)}" y="${y(fv(r.sharpe)) - 9}" text-anchor="middle">${rv(r.sharpe)}</text>`)}
+  </svg>`;
+}
+function sharpeTable(R, sel) {
+  const pts = R.ctpr.costs.rows.filter((r) => r.weights === sel[0] && r.h === sel[1]);
+  return html`<table class="table table--static mini"><thead><tr><th scope="col">Costo</th><th scope="col" class="r">Sharpe</th>
+    <th scope="col" class="r"><span class="greek">α</span> 7F neto</th><th scope="col" class="r">t <span class="greek">α</span></th><th scope="col" class="r">DSR</th></tr></thead>
+    <tbody>${pts.map((r) => html`<tr><td class="num">${r.cost_bps}${NB}bps</td><td class="r num">${rv(r.sharpe)}</td>
+      <td class="r num">${rp(r.alpha_net_annual)}</td><td class="r num">${rv(r.t_alpha)}</td><td class="r num">${rv(r.dsr)}</td></tr>`)}</tbody></table>`;
+}
+
+const MODEL_LABEL = { capm: "CAPM", ff5: "FF5", ff5_mom_strev: "7 factores" };
+function h1Panel(R) {
+  const fam = R.ctpr.primary_family;
+  return html`
+    <p class="panel-lede">Hipótesis primaria: la deriva ejecutable de los eventos primarios tiene alfa ≠ 0 en un portafolio de calendario
+      (CTPR diario) contra 7 factores. Familia de 4 tests corregida por ${fam.method}.</p>
+    <table class="table table--static rtable"><thead><tr><th scope="col">Pesos</th><th scope="col">Horizonte</th>
+      <th scope="col" class="r"><span class="greek">α</span> anual</th><th scope="col">t · umbral |t| ≥ 1,96</th><th scope="col" class="r">p crudo</th>
+      <th scope="col" class="r">p Holm</th><th scope="col">Lectura</th></tr></thead>
+      <tbody>${fam.rows.map((r) => html`<tr>
+        <td class="full"><b>${r.weights}</b> <span class="muted">${r.weights === "EW" ? "equiponderado" : "ADDV 60 d, tope 10 %"}</span></td>
+        <td data-label="Horizonte" class="num">${hLabel(r.h)} sesiones</td>
+        <td data-label="α anual" class="r num">${rp(r.alpha_annual)}</td>
+        <td data-label="t" class="tcell">${tMeter(r.t)}</td>
+        <td data-label="p crudo" class="r num">${rv(r.p_raw)}</td>
+        <td data-label="p Holm" class="r num"><b>${rv(r.p_holm)}</b></td>
+        <td data-label="Lectura">${sig(r.p_holm) ? html`<span class="sigtag sigtag--on">≠ 0</span>` : html`<span class="sigtag">no distinto de 0</span>`}</td></tr>`)}</tbody></table>
+    <p class="note">${R.ctpr.notes}</p>
+    <details class="more-data"><summary>Los ${R.ctpr.regressions.length} modelos (CAPM, FF5 y 7 factores) con sus betas</summary>
+      <table class="table table--static rtable"><thead><tr><th scope="col">Pesos · H</th><th scope="col">Modelo</th><th scope="col" class="r">Días</th>
+        <th scope="col" class="r"><span class="greek">α</span> diario (bps)</th><th scope="col" class="r"><span class="greek">α</span> anual</th><th scope="col" class="r">t</th><th scope="col" class="r">p</th>
+        <th scope="col" class="r">R²</th><th scope="col" class="r hide-md"><span class="greek">β</span> Mkt</th><th scope="col" class="r hide-md"><span class="greek">β</span> SMB</th><th scope="col" class="r hide-md"><span class="greek">β</span> HML</th>
+        <th scope="col" class="r hide-md"><span class="greek">β</span> Mom</th><th scope="col" class="r hide-md"><span class="greek">β</span> ST_Rev</th></tr></thead>
+        <tbody>${R.ctpr.regressions.map((r) => html`<tr class="${r.model === "ff5_mom_strev" ? "is-primary" : ""}">
+          <td class="full num">${r.weights} · ${hLabel(r.h)}</td><td data-label="Modelo">${MODEL_LABEL[r.model] || r.model} <span class="muted mono">${r.model}</span></td>
+          <td data-label="Días" class="r num">${ri(r.days)}</td><td data-label="α diario (bps)" class="r num">${rv(r.alpha_daily_bps)}</td>
+          <td data-label="α anual" class="r num">${rp(r.alpha_annual)}</td><td data-label="t" class="r num">${rv(r.t)}</td><td data-label="p" class="r num">${rv(r.p)}</td>
+          <td data-label="R²" class="r num">${rv(r.r2)}</td>
+          ${["beta_mkt", "beta_smb", "beta_hml", "beta_mom", "beta_st_rev"].map((k) => html`<td class="r num hide-md hide-sm">${rv(r[k])}</td>`)}</tr>`)}</tbody></table>
+    </details>`;
+}
+function tMeter(t) { // |t| on a 0–4 scale with the 1,96 two-sided 5 % reference
+  const v = Math.min(Math.abs(fv(t)), 4) / 4 * 100;
+  return html`<span class="tmeter" role="img" aria-label="t = ${rv(t)}"><span class="tmeter__track"><span class="tmeter__fill ${Math.abs(fv(t)) >= 1.96 ? "is-on" : ""}" style="width:${v.toFixed(1)}%"></span>
+    <span class="tmeter__ref" style="left:${(1.96 / 4 * 100).toFixed(1)}%"></span></span><span class="num">${rv(t)}</span></span>`;
+}
+
+function h2Panel(R) {
+  const I = R.incremental;
+  const main = I.matched_differential.filter((r) => r.matching === "1:1" && (r.h === 20 || r.h === 60));
+  const rest = I.matched_differential.filter((r) => !main.includes(r));
+  const unbalanced = I.balance_1to1.filter((b) => Math.abs(fv(b.smd_after)) >= 0.1);
+  const diffRow = (r) => html`<tr>
+    <td class="full num"><b>${r.matching}</b> · ${hLabel(r.h)}</td><td data-label="Pares" class="r num">${ri(r.pairs)}</td>
+    <td data-label="BHAR cluster" class="r num">${rp(r.bhar_cluster)}</td><td data-label="BHAR control" class="r num">${rp(r.bhar_control)}</td>
+    <td data-label="Diferencia media" class="r num"><b>${rp(r.diff_mean)}</b></td><td data-label="Mediana" class="r num hide-sm">${rp(r.diff_median)}</td>
+    <td data-label="t" class="r num">${rv(r.t)}</td><td data-label="p" class="r num">${rv(r.p)}</td>
+    <td data-label="p Wilcoxon" class="r num hide-sm">${rv(r.p_wilcoxon)}</td><td data-label="p permutación" class="r num hide-sm">${rv(r.p_permutation)}</td></tr>`;
+  const head = html`<thead><tr><th scope="col">Matching · H</th><th scope="col" class="r">Pares</th><th scope="col" class="r">BHAR cluster</th>
+    <th scope="col" class="r">BHAR control</th><th scope="col" class="r">Diferencia media</th><th scope="col" class="r">Mediana</th>
+    <th scope="col" class="r">t</th><th scope="col" class="r">p</th><th scope="col" class="r">p Wilcoxon</th><th scope="col" class="r">p permutación</th></tr></thead>`;
+  return html`
+    <p class="panel-lede">¿Un cluster informa más que una compra individual comparable? Cada cluster se empareja con compras de un solo insider
+      (M₂ limpio, sin otra compra multi-unidad a ±30 sesiones) del mismo trimestre. ${I.matching.method}.</p>
+    <dl class="summary summary--tight">
+      <div><dt>Clusters emparejados 1:1</dt><dd>${ri(I.matching.matched_1to1)}<small>de ${ri(I.matching.clusters)}</small></dd></div>
+      <div><dt>M₂ limpio</dt><dd>${ri(I.m2_clean)}<small>de ${ri(I.controls_investable)} controles</small></dd></div>
+      <div><dt>1:3 completos</dt><dd>${ri(I.matching.matched_1to3_full)}<small>${ri(I.matching.matched_1to3_any)} con ≥ 1</small></dd></div>
+    </dl>
+    <h3 class="h3">Diferencial emparejado de BHAR (cluster − media de sus controles)</h3>
+    <table class="table table--static rtable">${head}<tbody>${main.map(diffRow)}</tbody></table>
+    <p class="note">Pares con BHAR disponible a cada horizonte (censura del holdout y series incompletas).</p>
+    <details class="more-data"><summary>Otros horizontes (H = 1, 5) y emparejamiento 1:3</summary>
+      <table class="table table--static rtable">${head}<tbody>${rest.map(diffRow)}</tbody></table></details>
+
+    <h3 class="h3">Regresión con controles (clusters + M₂ limpio)</h3>
+    <p class="formula mono">${I.regression.formula}</p>
+    <table class="table table--static rtable"><thead><tr><th scope="col">Variable dependiente</th><th scope="col">Especificación</th>
+      <th scope="col" class="r">n</th><th scope="col" class="r"><span class="greek">β</span> is_cluster</th><th scope="col" class="r">EE dos vías</th>
+      <th scope="col" class="r">t</th><th scope="col" class="r">p</th></tr></thead>
+      <tbody>${I.regression.rows.map((r) => html`<tr><td class="full mono">${r.dependent}</td><td data-label="Especificación">${r.spec}</td>
+        <td data-label="n" class="r num">${ri(r.n)}</td><td data-label="β is_cluster" class="r num"><b>${rp(r.beta_is_cluster)}</b></td>
+        <td data-label="EE dos vías" class="r num">${rp(r.se_two_way)}</td><td data-label="t" class="r num">${rv(r.t)}</td><td data-label="p" class="r num">${rv(r.p)}</td></tr>`)}</tbody></table>
+    <p class="note">${I.regression.errors}, ${ri(I.regression.rows[0].issuers)} emisores y ${ri(I.regression.rows[0].months)} meses (H${NB}=${NB}20).
+      ${unbalanced.length ? html`Tras el emparejamiento quedan desbalanceadas (|SMD| ≥ 0,1) ${unbalanced.map((b, k) => html`${k ? ", " : ""}<span class="mono">${b.variable}</span> (${rv(b.smd_after)})`)}:
+      el emparejamiento no iguala del todo retornos previos y volatilidad, y la regresión los incluye como controles junto con tamaño, liquidez y año.` : ""}</p>`;
+}
+
+function testLabel(id) {
+  const h = (id.match(/_H(\d+)$/) || [])[1];
+  const hs = h ? ` · ${hLabel(h)}` : "";
+  let m;
+  if (id.startsWith("H2_is_cluster")) return `H2 · cluster vs. individual (regresión)${hs}`;
+  if (id.startsWith("H3_c_level_vs_directors")) return `H3 · ≥ 1 C-level vs. sólo directores${hs}`;
+  if (id.startsWith("s1_mat_b")) return `S1 · materialidad B · α 7F EW${hs}`;
+  if (id.startsWith("s2_with_identical")) return `S2 · con precio idéntico · α 7F EW${hs}`;
+  if (id.startsWith("s3_2plus")) return `S3 · ≥ 2 unidades · α 7F EW${hs}`;
+  if (id.startsWith("price_ge_5")) return `Precio ≥ US$ 5 · α 7F EW${hs}`;
+  if ((m = id.match(/^year_(\d{4})_minus_(\d{4})/))) return `${m[1]} − ${m[2]} · BHAR${hs}`;
+  return id;
+}
+function secondaryPanel(R) {
+  const rows = R.secondary_family.rows;
+  const fam = rows.filter((r) => r.family === "secondary");
+  const out = rows.filter((r) => r.family !== "secondary");
+  const bySet = Object.fromEntries(R.by_set.map((r) => [r.set, r]));
+  const cl = bySet["≥ 1 C-level"], dir = bySet["Sólo directores"];
+  const h3 = fam.find((r) => r.test === "H3_c_level_vs_directors_H20");
+  const nSig = fam.filter((r) => fv(r.q_bh) < 0.05).length;
+  const row = (r, inFam) => html`<tr class="${r.test.startsWith("H3") ? "is-h3" : ""}">
+    <td class="full">${testLabel(r.test)}<span class="sub mono">${r.test}</span></td>
+    <td data-label="Método" class="hide-md">${r.method}</td><td data-label="n" class="r num">${ri(r.n)}</td>
+    <td data-label="Estimación" class="r num">${rp(r.estimate)}</td><td data-label="t" class="r num">${rv(r.t)}</td>
+    <td data-label="p crudo" class="r num">${rv(r.p_raw)}</td>
+    ${inFam ? html`<td data-label="q BH" class="r num"><b>${rv(r.q_bh)}</b></td>` : ""}
+    <td data-label="${inFam ? "q extendida" : "q extendida (informativa)"}" class="r num ${inFam ? "muted" : ""}">${rv(r.q_bh_extended)}</td></tr>`;
+  const head = (inFam) => html`<thead><tr><th scope="col">Test</th><th scope="col" class="hide-md">Método</th><th scope="col" class="r">n</th>
+    <th scope="col" class="r">Estimación</th><th scope="col" class="r">t</th><th scope="col" class="r">p crudo</th>
+    ${inFam ? html`<th scope="col" class="r">q BH</th>` : ""}<th scope="col" class="r">q extendida</th></tr></thead>`;
+  return html`
+    <p class="panel-lede">Familia secundaria pre-registrada (H2, H3 y S1–S3, a ${hLabel(20)} y ${hLabel(60)}), corregida por
+      ${R.secondary_family.method}: <b>${nSig} de ${fam.length}</b> con q${NB}&lt;${NB}0,05.</p>
+    <table class="table table--static rtable">${head(true)}<tbody>${fam.map((r) => row(r, true))}</tbody></table>
+    ${h3 && cl && dir ? html`<aside class="callout">
+      <span class="eyebrow">Lo contra-intuitivo, sin sobre-venderlo</span>
+      <p>Los clusters formados <b>sólo por directores</b> tuvieron más BHAR que los que incluyen al menos un C-level:
+        ${rp(dir.bhar_20)} (t${NB}=${NB}${rv(dir.t_bhar_20)}, ${ri(dir.events)} eventos) contra ${rp(cl.bhar_20)}
+        (t${NB}=${NB}${rv(cl.t_bhar_20)}, ${ri(cl.events)} eventos) a ${hLabel(20)}. Pero la prueba pre-registrada H3 da
+        β${NB}=${NB}${rp(h3.estimate)} con p${NB}=${NB}${rv(h3.p_raw)} y q${NB}BH${NB}=${NB}${rv(h3.q_bh)}: tras corregir por multiplicidad
+        no es distinguible de cero. Es una pista para el holdout, no un hallazgo.</p></aside>` : ""}
+    <details class="more-data"><summary>Fuera de la familia (${out.length}): precio ≥ US$ 5 y estabilidad por año</summary>
+      <p class="note">${R.secondary_family.note}</p>
+      <table class="table table--static rtable">${head(false)}<tbody>${out.map((r) => row(r, false))}</tbody></table></details>`;
+}
+
+function yearsChart(R, h) {
+  const rows = R.by_year.bhar.filter((r) => r.h === h).sort((a, b) => a.year - b.year);
+  const cov = Object.fromEntries(R.by_year.coverage.rows.map((c) => [c.year, c]));
+  const sc = linScale(rows.flatMap((r) => r.ci95.map(fv)));
+  return html`<div class="yrs">
+    <div class="yr yr--head" aria-hidden="true"><span>Año</span><span>Cobertura de precios</span><span>BHAR medio · IC 95${NB}%</span><span></span></div>
+    ${rows.map((r) => {
+      const c = cov[r.year];
+      const z = sc.x(0), v = sc.x(fv(r.mean));
+      const s = sig(r.p);
+      return html`<div class="yr">
+        <span class="yr__year num">${r.year}<small>n${NB}=${NB}${ri(r.n)}</small></span>
+        <span class="yr__cov" title="${ri(c.executable)} ejecutables de ${ri(c.executable + c.missing_no_executable_price)} eventos primarios">
+          <span class="cov"><span class="cov__fill ${fv(c.coverage_pct) < 50 ? "is-low" : ""}" style="width:${c.coverage_pct}%"></span><span class="cov__ref"></span></span>
+          <span class="num">${rp(c.coverage_pct)}</span></span>
+        <span class="dv__track" role="img" aria-label="${r.year}: BHAR ${rp(r.mean)}, IC ${rp(r.ci95[0])} a ${rp(r.ci95[1])}, t ${rv(r.t)}, p ${rv(r.p)}">
+          ${sc.ticks.map((t) => html`<span class="dv__grid ${t === 0 ? "dv__grid--zero" : ""}" style="left:${pos(sc.x(t))}"></span>`)}
+          <span class="dv__bar ${fv(r.mean) < 0 ? "is-neg" : "is-pos"} ${s ? "is-sig" : ""}" style="left:${pos(Math.min(z, v))};width:${Math.max(Math.abs(v - z), 0.35).toFixed(2)}%"></span>
+          <span class="dv__ci" style="left:${pos(sc.x(fv(r.ci95[0])))};width:${(sc.x(fv(r.ci95[1])) - sc.x(fv(r.ci95[0]))).toFixed(2)}%"></span></span>
+        <span class="yr__v"><b class="num">${rp(r.mean)}</b><small>${tp(r.t, r.p)}</small></span>
+      </div>`;
+    })}
+    <div class="yr yr--axis" aria-hidden="true"><span></span><span class="yr__covaxis"><span>0</span><span>50${NB}%</span><span>100${NB}%</span></span>
+      <div class="dv__axis">${sc.ticks.map((t) => html`<span style="left:${pos(sc.x(t))}">${rv(String(t))}${t === 0 ? "" : "%"}</span>`)}</div><span></span></div>
+  </div>`;
+}
+function yearsTable(R, h) {
+  const dummies = Object.fromEntries(R.secondary_family.rows.filter((r) => r.test.startsWith("year_") && r.test.endsWith(`_H${h}`))
+    .map((r) => [Number(r.test.slice(5, 9)), r]));
+  const sets = Object.fromEntries(R.by_set.map((r) => [r.set, r]));
+  const cov = Object.fromEntries(R.by_year.coverage.rows.map((c) => [c.year, c]));
+  return html`<table class="table table--static rtable"><thead><tr><th scope="col">Año</th><th scope="col" class="r">Eventos ejecutables</th>
+    <th scope="col" class="r">Sin precio</th><th scope="col" class="r"><span class="greek">α</span> 7F EW (CTPR)</th><th scope="col" class="r">t <span class="greek">α</span></th>
+    <th scope="col" class="r">Δ BHAR vs. 2016</th><th scope="col" class="r">p crudo</th><th scope="col" class="r">q extendida</th></tr></thead>
+    <tbody>${R.by_year.coverage.rows.map((c) => {
+      const s = sets[String(c.year)] || {};
+      const d = dummies[c.year];
+      return html`<tr><td class="full num"><b>${c.year}</b></td><td data-label="Eventos ejecutables" class="r num">${ri(s.events)}</td>
+        <td data-label="Sin precio" class="r num">${ri(cov[c.year].missing_no_executable_price)}</td>
+        <td data-label="α 7F EW" class="r num">${rp(s[`alpha7f_ew_${h}`])}</td><td data-label="t α" class="r num">${rv(s[`t_alpha_${h}`])}</td>
+        <td data-label="Δ BHAR vs. 2016" class="r num">${d ? rp(d.estimate) : html`<span class="muted">base</span>`}</td>
+        <td data-label="p crudo" class="r num">${d ? rv(d.p_raw) : "—"}</td><td data-label="q extendida" class="r num">${d ? rv(d.q_bh_extended) : "—"}</td></tr>`;
+    })}</tbody></table>`;
+}
+
+const SCEN_LABEL = {
+  s0_observed_only: "Sólo observados (base)",
+  s1_conservative: "S1 conservador",
+  s1b_conservative_late0: "S1b conservador, tardíos sin castigo",
+  s2_shumway_all_non_ma: "S2 Shumway, todo no-M&A",
+  s3_extreme_lower: "S3 cota extrema (pesimista)",
+};
+const GROUP_LABEL = {
+  near_non_ma: "Salida ≤ 180 d, sin M&A", near_ma: "Salida ≤ 180 d, M&A",
+  late_non_ma: "Salida > 180 d, sin M&A", late_ma: "Salida > 180 d, M&A", unknown_timing: "Sin fecha terminal",
+};
+function survivalBlock(R) {
+  const S = R.survival;
+  const sc = linScale(S.bounds.map((b) => fv(b.bhar_mean)));
+  const tot = S.groups.reduce((a, g) => a + g.events, 0);
+  const groups = (h) => S.bounds.filter((b) => b.h === h).map((b) => dvRow({
+    v: fv(b.bhar_mean),
+    cls: b.scenario === "s0_observed_only" ? "dv--ink" : b.scenario === "s3_extreme_lower" ? "dv--neg" : "dv--muted",
+    label: SCEN_LABEL[b.scenario] || b.scenario, sub: html`<span class="mono muted">${b.scenario}</span>`,
+    aria: `${hLabel(h)} ${SCEN_LABEL[b.scenario] || b.scenario}: BHAR ${rp(b.bhar_mean)}`,
+    valueText: rp(b.bhar_mean),
+    note: html`<span class="num">Δ ${rp(b.change_vs_observed)}</span> <span class="muted num">imput. ${rv(b.imputed_effective)}</span>`,
+  }, sc));
+  return html`<div class="split split--surv">
+    <section aria-labelledby="h-miss">
+      <h3 class="h3" id="h-miss">${ri(S.missing_events)} eventos primarios sin precio ejecutable</h3>
+      <div class="stack" role="img" aria-label="${S.groups.map((g) => `${GROUP_LABEL[g.group] || g.group}: ${g.events}`).join("; ")}">
+        ${S.groups.map((g) => html`<span class="stack__seg stack__seg--${g.group}" style="flex-basis:${(100 * g.events / tot).toFixed(2)}%"></span>`)}</div>
+      <ul class="stack-legend">${S.groups.map((g) => html`<li><span class="sw stack__seg--${g.group}"></span>${GROUP_LABEL[g.group] || g.group}
+        <b class="num">${ri(g.events)}</b><small class="num muted">${ri(g.price_ge_2)} con precio ≥ US$ 2</small></li>`)}</ul>
+      <p class="article-sm">${mdCode(S.reading)}</p>
+      <p class="note">${mdCode(S.timing_definition)}</p>
+    </section>
+    <section aria-labelledby="h-bounds">
+      <h3 class="h3" id="h-bounds">Cotas de Shumway sobre el BHAR medio</h3>
+      <div class="dvchart dvchart--compact"><p class="dvgroup">${hLabel(20)}</p>${groups(20)}<p class="dvgroup">${hLabel(60)}</p>${groups(60)}${dvAxis(sc)}</div>
+      <p class="note">${S.imputations} Tasa de aprobación de ADDV aplicada a los faltantes: ${ri(S.addv_pass_rate.num)} / ${ri(S.addv_pass_rate.den)} = ${rv(S.addv_pass_rate.value)}.</p>
+    </section>
+  </div>`;
+}
+
+async function renderResearch(token) {
+  view.innerHTML = skeletonPage().s;
+  let R;
+  try { R = await getResearch(); }
+  catch (e) {
+    if (!stale(token)) {
+      view.innerHTML = html`<div class="empty empty--error"><h2>No se pudo cargar el estudio</h2><p>${e?.message || String(e)}</p>
+        <button class="btn" type="button" data-retry-research>Reintentar</button></div>`.s;
+      view.querySelector("[data-retry-research]")?.addEventListener("click", () => renderResearch(++navToken));
+    }
+    return;
+  }
+  if (stale(token)) return;
+  document.title = "Estudio 2016–2022 — Insider Intelligence";
+  const st = R.study;
+  const A = Object.fromEntries(R.return_anatomy.rows.map((r) => [r.id, r]));
+  const fam = R.ctpr.primary_family.rows;
+  const holm = fam.map((r) => r.p_holm);
+  const holmMin = holm.reduce((a, b) => (fv(b) < fv(a) ? b : a));
+  const holmSig = holm.filter(sig).length;
+  const sec = R.secondary_family.rows.filter((r) => r.family === "secondary");
+  const secSig = sec.filter((r) => fv(r.q_bh) < 0.05).length;
+  const ew20 = R.ctpr.costs.rows.filter((r) => r.weights === "EW" && r.h === 20).sort((a, b) => a.cost_bps - b.cost_bps);
+  const s60 = R.survival.bounds.filter((b) => b.h === 60);
+  const s60base = s60.find((b) => b.scenario === "s0_observed_only"), s60low = s60.find((b) => b.scenario === "s3_extreme_lower");
+  const cov = R.by_year.coverage;
+  const covLow = cov.rows.filter((c) => fv(c.coverage_pct) < 50).map((c) => c.year);
+  const covHi = cov.rows[cov.rows.length - 1];
+  const dsrAll = [...new Set(R.ctpr.costs.rows.map((r) => r.dsr))];
+  const lastRun = R.trials_log.runs[R.trials_log.runs.length - 1];
+  let srSel = ["EW", 20];
+  let yrH = 20;
+
+  view.innerHTML = html`<div class="research">
+    <div class="page-head">
+      <span class="eyebrow">Estudio pre-registrado · in-sample ${st.period.first_quarter}–${st.period.last_quarter} · protocolo 03 + 03a–03c + 03d</span>
+      <h1>${st.title}</h1>
+      <p class="verdict">El mercado reacciona al Form 4 <b>antes de la apertura</b>: el salto del cierre previo a la apertura de la sesión de entrada
+        promedia ${rp(A.open_gap.mean)} (t${NB}=${NB}${rv(A.open_gap.t)}). Desde el primer precio ejecutable, a los horizontes
+        pre-registrados de 20 y 60 sesiones, <b>no hay alfa estadísticamente distinto de cero</b>: ${holmSig ? `${holmSig} de ${fam.length}` : `ninguno de los ${fam.length}`} alfas
+        de 7 factores sobrevive a Holm y ${secSig ? `${secSig}` : "ninguno"} de los ${sec.length} tests secundarios sobrevive a Benjamini-Hochberg.</p>
+    </div>
+    <dl class="summary rkpis">
+      <div><dt>Muestra</dt><dd>${ri(R.sample.primary_investable_events)}<small>eventos · ${st.period.months} meses</small></dd></div>
+      <div class="rkpi--pre"><dt>Salto de apertura</dt><dd>${rp(A.open_gap.mean)}<small>t${NB}=${NB}${rv(A.open_gap.t)}</small></dd></div>
+      <div><dt>Alfas 7F (H1)</dt><dd>p Holm ${holm.every((p) => p === holmMin) ? "=" : "≥"} ${rv(holmMin)}<small>${holmSig}/${fam.length} ≠ 0</small></dd></div>
+      <div><dt>Tests secundarios</dt><dd>${secSig} / ${sec.length}<small>q BH &lt; 0,05</small></dd></div>
+    </dl>
+
+    <section class="section" aria-labelledby="h-anat">
+      <div class="section__head"><h2 class="h2" id="h-anat">Anatomía del retorno</h2>
+        <span class="section__aside">eventos primarios invertibles · media con IC 95${NB}% (bootstrap por emisor)</span></div>
+      <div class="rgrid">
+        <figure class="fig">
+          ${anatomyChart(R)}
+          <figcaption class="note">${R.return_anatomy.definition} ${R.return_anatomy.inference}
+            A ${hLabel(1)} y ${hLabel(5)} el BHAR también es positivo (${rp(A.bhar_1.mean)}, t${NB}=${NB}${rv(A.bhar_1.t)}; ${rp(A.bhar_5.mean)}, t${NB}=${NB}${rv(A.bhar_5.t)}),
+            pero la inferencia de H1 usa ${hLabel(20)} y ${hLabel(60)}.</figcaption>
+          <details class="more-data"><summary>Tabla completa de los tres tramos (${R.return_anatomy.rows.length} medidas)</summary>
+            <table class="table table--static rtable"><thead><tr><th scope="col">Medida</th><th scope="col" class="r">n</th><th scope="col" class="r">Media</th>
+              <th scope="col" class="r">Mediana</th><th scope="col" class="r">Win rate</th><th scope="col" class="r">IC 95 %</th><th scope="col" class="r">t</th><th scope="col" class="r">p</th></tr></thead>
+              <tbody>${R.return_anatomy.rows.map((r) => html`<tr class="${r.id === "open_gap" ? "is-pre" : ""}"><td class="full">${r.label}</td>
+                <td data-label="n" class="r num">${ri(r.n)}</td><td data-label="Media" class="r num">${rp(r.mean)}</td><td data-label="Mediana" class="r num">${rp(r.median)}</td>
+                <td data-label="Win rate" class="r num">${rp(r.win_rate)}</td><td data-label="IC 95 %" class="r num">[${rp(r.ci95[0])}, ${rp(r.ci95[1])}]</td>
+                <td data-label="t" class="r num">${rv(r.t)}</td><td data-label="p" class="r num">${rv(r.p)}</td></tr>`)}</tbody></table></details>
+        </figure>
+        <figure class="fig fig--side" aria-labelledby="h-sr">
+          <span class="eyebrow" id="h-sr">Erosión del Sharpe por costos de transacción</span>
+          <p class="fig__lede">Sharpe anual ${srSel[0]} ${hLabel(srSel[1])}: de ${rv(ew20[0].sharpe)} sin costos a ${rv(ew20[ew20.length - 1].sharpe)} con ${ew20[ew20.length - 1].cost_bps}${NB}bps.</p>
+          <span class="seg"><span class="label">Portafolio</span><span class="seg__group seg__group--sm" role="group" aria-label="Portafolio" id="sr-seg">
+            ${SR_SERIES.map(([w, h]) => html`<button type="button" data-w="${w}" data-h="${h}" aria-pressed="${w === srSel[0] && h === srSel[1]}" aria-label="${w} ${hLabel(h)}" title="${w} ${hLabel(h)}">${w} · ${h}</button>`)}</span></span>
+          <div id="sr-chart">${sharpeSvg(R, srSel)}</div>
+          <div id="sr-table">${sharpeTable(R, srSel)}</div>
+          <p class="note">${R.ctpr.costs.notes} DSR con N${NB}=${NB}${R.ctpr.costs.dsr_n}: ${dsrAll.length === 1 ? html`<b>${rv(dsrAll[0])}</b> en las ${R.ctpr.costs.rows.length} combinaciones` : dsrAll.map(rv).join(" · ")}.</p>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="h-tests">
+      <div class="section__head"><h2 class="h2" id="h-tests">Tests econométricos</h2>
+        <span class="section__aside">familias y correcciones fijadas antes de ver retornos</span></div>
+      <div class="subtabs" role="tablist" aria-label="Familias de tests">
+        <button class="tab" role="tab" id="rt-h1" data-rtab="h1" aria-selected="true" aria-controls="rtest-panel">Alfas 7 factores <span class="tab__n">H1</span></button>
+        <button class="tab" role="tab" id="rt-h2" data-rtab="h2" aria-selected="false" aria-controls="rtest-panel" tabindex="-1">Clusters vs. individuales <span class="tab__n">H2</span></button>
+        <button class="tab" role="tab" id="rt-sec" data-rtab="sec" aria-selected="false" aria-controls="rtest-panel" tabindex="-1">Familia secundaria <span class="tab__n">H2 · H3 · S1–S3</span></button>
+      </div>
+      <div id="rtest-panel" class="rpanel" role="tabpanel" aria-labelledby="rt-h1">${h1Panel(R)}</div>
+    </section>
+
+    <section class="section" aria-labelledby="h-years">
+      <div class="section__head"><h2 class="h2" id="h-years">Regímenes anuales</h2>
+        <span class="seg"><span class="label">Horizonte</span><span class="seg__group" role="group" aria-label="Horizonte" id="yr-seg">
+          ${[20, 60].map((h) => html`<button type="button" data-h="${h}" aria-pressed="${h === yrH}">${hLabel(h)}</button>`)}</span></span></div>
+      <p class="panel-lede">BHAR medio por año del evento. Es estabilidad temporal <b>fuera de la familia de tests</b> (03d.3): ningún año entra en la inferencia formal.
+        ${covLow.length ? html`La cobertura de precios queda por debajo del 50${NB}% en ${covLow.join(" y ")} (${covHi.year}: ${rp(covHi.coverage_pct)}):
+        la fuente gratuita sólo tiene historia de tickers vigentes, así que el sesgo de supervivencia pesa más cuanto más atrás.` : ""}</p>
+      <div id="yr-chart">${yearsChart(R, yrH)}</div>
+      <p class="note">Cobertura = ${cov.provenance.definition}. <b>Dato derivado:</b> ${cov.provenance.note}</p>
+      <details class="more-data"><summary>Coeficientes por año (base 2016) y α CTPR por año</summary><div id="yr-table">${yearsTable(R, yrH)}</div>
+        <p class="note">${R.by_year.note}</p></details>
+    </section>
+
+    <section class="section" aria-labelledby="h-surv">
+      <div class="section__head"><h2 class="h2" id="h-surv">Sesgo de supervivencia</h2>
+        <span class="section__aside">${hLabel(60)}: de ${rp(s60base.bhar_mean)} observado a ${rp(s60low.bhar_mean)} en la cota pesimista</span></div>
+      ${survivalBlock(R)}
+    </section>
+
+    <section class="section" aria-labelledby="h-trace">
+      <div class="section__head"><h2 class="h2" id="h-trace">Trazabilidad científica</h2>
+        <span class="section__aside">fuente: <span class="mono">${st.source_report}</span></span></div>
+      <div class="method">
+        <article class="article">
+          <h3>Puente al producto</h3>
+          <p class="pull">Si el componente robusto es el <em>salto de apertura</em>, lo que importa es <strong>cuándo</strong> se hizo pública la compra,
+            no una promesa de deriva posterior. Por eso el Radar en tiempo real muestra la <em>ACCEPTANCE-DATETIME</em> de EDGAR en hora de Nueva York,
+            marca en ámbar los filings <strong>Pre-market</strong> (aceptados antes de las 09:00 ET), clasifica con reglas publicadas en vez de scores y no
+            anuncia alfa a 20–60 días: el estudio no lo encontró.</p>
+          <h3>Deflated Sharpe: por qué colapsa</h3>
+          <p>El Deflated Sharpe (Bailey y López de Prado, 2014) descuenta que el mejor de N intentos luce bien por azar. Con
+            N${NB}=${NB}${R.ctpr.costs.dsr_n} portafolios brutos en el log de ensayos y una varianza de Sharpe entre ellos de
+            V[SR]${NB}=${NB}${rv(R.ctpr.costs.dsr_var_sr)} (en unidades diarias), el Sharpe que cabría esperar del mejor intento bajo la hipótesis
+            nula supera al observado (${rv(ew20[0].sharpe)} anual en EW ${hLabel(20)} sin costos). La probabilidad de que el Sharpe verdadero
+            sea positivo tras esa deflación es nula: DSR${NB}=${NB}${rv(dsrAll[0])}.</p>
+          <h3>Estatus inferencial</h3>
+          <p>${st.inferential_status} Lectura del reporte: ${st.reading}</p>
+        </article>
+        <aside aria-label="Registro del estudio">
+          <span class="eyebrow">Registro</span>
+          <dl class="deflist">
+            <div><dt class="label">Protocolo pre-registrado</dt><dd><span class="mono">${st.protocol.doc}</span> + ${st.protocol.amendments.join(" + ")}
+              <span class="hash mono" title="SHA-256">${st.protocol.sha256}</span></dd></div>
+            <div><dt class="label">Enmienda 03d · ${st.amendment_03d.date}</dt><dd>${st.amendment_03d.summary}
+              <span class="hash mono" title="SHA-256">${st.amendment_03d.sha256}</span></dd></div>
+            <div><dt class="label">Log de ensayos</dt><dd><span class="mono">${R.trials_log.doc}</span>: ${R.trials_log.runs_logged} corridas registradas;
+              configuración <span class="mono">${R.trials_log.config}</span>, N${NB}=${NB}${R.trials_log.n_trials_dsr}. Corrida oficial
+              <span class="mono">${lastRun.at}</span> (commit <span class="mono">${lastRun.commit}</span>).</dd></div>
+            <div><dt class="label">Muralla del holdout ${st.holdout.years}</dt><dd><span class="sigtag sigtag--wall">cerrado</span> ${st.holdout.rule}
+              Última barra leída: <span class="mono">${st.last_price_bar_read}</span>; intentos de red: <span class="num">${st.network_attempts}</span>.</dd></div>
+            <div><dt class="label">Ejecución</dt><dd><span class="mono">${st.executed_at}</span> · <span class="mono">${st.command}</span></dd></div>
+          </dl>
+        </aside>
+      </div>
+    </section>
+  </div>`.s;
+
+  const panel = document.getElementById("rtest-panel");
+  tabsWire(view.querySelector(".research .subtabs"), (b) => {
+    const k = b.dataset.rtab;
+    panel.setAttribute("aria-labelledby", b.id);
+    panel.innerHTML = (k === "h1" ? h1Panel(R) : k === "h2" ? h2Panel(R) : secondaryPanel(R)).s;
+  });
+  segWire(document.getElementById("sr-seg"), (b) => {
+    srSel = [b.dataset.w, Number(b.dataset.h)];
+    const pts = R.ctpr.costs.rows.filter((r) => r.weights === srSel[0] && r.h === srSel[1]).sort((a, c) => a.cost_bps - c.cost_bps);
+    view.querySelector(".fig__lede").textContent = `Sharpe anual ${srSel[0]} ${hLabel(srSel[1])}: de ${rv(pts[0].sharpe)} sin costos a ${rv(pts[pts.length - 1].sharpe)} con ${pts[pts.length - 1].cost_bps}${NB}bps.`;
+    document.getElementById("sr-chart").innerHTML = sharpeSvg(R, srSel).s;
+    document.getElementById("sr-table").innerHTML = sharpeTable(R, srSel).s;
+  });
+  segWire(document.getElementById("yr-seg"), (b) => {
+    yrH = Number(b.dataset.h);
+    document.getElementById("yr-chart").innerHTML = yearsChart(R, yrH).s;
+    document.getElementById("yr-table").innerHTML = yearsTable(R, yrH).s;
+  });
 }
 
 // ------------------------------------------------------------------ global interactions

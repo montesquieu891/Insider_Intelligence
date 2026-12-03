@@ -17,14 +17,20 @@ Design:
   same JSON contracts as static files for a CDN (Vercel) without running this server.
 - CORS for local development and Vercel previews (``INSIDER_INTEL_CORS_ORIGINS`` adds origins,
   comma-separated).
+- ``GET /api/research`` serves the aggregated results of the frozen in-sample study 2016-2022
+  from the versioned ``research_2016_2022.json`` next to this module (copied literally from
+  ``docs/t4b_empirical_results_2016_2022.md``). It never reads ``data/processed/`` or
+  ``data/live/`` and holds no per-ticker price series, so it also works in CI and needs no sync.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import threading
 from datetime import UTC, date, datetime, timedelta
+from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -48,6 +54,8 @@ VERCEL_ORIGIN_REGEX = r"https://[a-z0-9-]+\.vercel\.app"
 CLUSTER_TIERS = ("primary_cluster", "watch_cluster_2", "flagged_identical_price")
 CLUSTER_SORTS = ("trigger_acceptance_utc", "total_usd", "n_units", "last_tx_date")
 SINGLE_SORTS = ("trigger_acceptance_utc", "total_usd", "last_tx_date")
+# Versioned study dataset (aggregates only; see the module docstring).
+RESEARCH_PATH = Path(__file__).with_name("research_2016_2022.json")
 
 
 class Store:
@@ -205,6 +213,16 @@ def insider_payload(t: dict[str, pl.DataFrame], cik: str) -> dict[str, Any] | No
     }
 
 
+@lru_cache(maxsize=1)
+def _research() -> dict[str, Any]:
+    return json.loads(RESEARCH_PATH.read_text(encoding="utf-8"))
+
+
+def research_payload() -> dict[str, Any]:
+    """The frozen 2016-2022 study (``GET /api/research``): independent of any sync."""
+    return copy.deepcopy(_research())
+
+
 def create_app(serving_dir: Path | None = None, web_dir: Path | None = None) -> FastAPI:
     serving = Path(serving_dir or os.environ.get("INSIDER_INTEL_SERVING_DIR")
                    or DEFAULT_SERVING_DIR)
@@ -288,6 +306,10 @@ def create_app(serving_dir: Path | None = None, web_dir: Path | None = None) -> 
         if payload is None:
             raise HTTPException(404, detail=f"insider {cik} has no Form 4 P rows in the window")
         return payload
+
+    @app.get("/api/research")
+    def research() -> dict[str, Any]:
+        return research_payload()
 
     # ---- T6 web MVP (static SPA; registered after /api/* and /health) ----------------------
     if (web / "index.html").is_file():

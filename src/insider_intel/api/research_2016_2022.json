@@ -1,0 +1,1997 @@
+{
+ "schema_version": 1,
+ "dataset": "research_2016_2022",
+ "notice": "Estadísticas agregadas del estudio in-sample 2016–2022, copiadas literalmente de docs/t4b_empirical_results_2016_2022.md (números como texto: signo y decimales del reporte). Sin series de precios por ticker.",
+ "study": {
+  "title": "¿Anticipan subas las compras en cluster? Evidencia pre-registrada 2016–2022",
+  "source_report": "docs/t4b_empirical_results_2016_2022.md",
+  "executed_at": "2026-12-02 13:52 -0300",
+  "command": "python -m insider_intel.quant.evaluate --quarters 2016q1 … 2022q4 --events-dir data/processed/quant/is_2016_2022",
+  "network_attempts": 0,
+  "period": {
+   "start": "2016-01",
+   "end": "2022-12",
+   "months": 84,
+   "quarters": 28,
+   "first_quarter": "2016q1",
+   "last_quarter": "2022q4"
+  },
+  "last_price_bar_read": "2022-12-30",
+  "protocol": {
+   "doc": "docs/03_preregistered_protocol.md",
+   "amendments": [
+    "03a",
+    "03b",
+    "03c"
+   ],
+   "sha256": "0532b6cb3fb8ed53b8d5c50ceac818e521114fce04f7466572f0fc9fff46739d"
+  },
+  "amendment_03d": {
+   "doc": "docs/03d_amendment_insample_2016_2022.md",
+   "date": "2026-12-02",
+   "sha256": "fd9592ddd3c5d587b9b46ab4833c40b683d42596670a2b9d7715a171972af84c",
+   "summary": "Amplía la muestra a la serie in-sample contigua 2016q1–2022q4 con la especificación 03c, una dummy por año (base 2016) y N = 26 para el Deflated Sharpe; escrita antes de calcular cualquier retorno de la muestra ampliada."
+  },
+  "inferential_status": "Inferencia in-sample con la especificación 03c (ponderación ADDV en lugar de VW, emparejamiento sin capitalización), no la especificación completa de §5.2. Ningún umbral se ajustó tras ver resultados.",
+  "holdout": {
+   "start": "2023-01-01",
+   "years": "2023–2026",
+   "status": "closed",
+   "rule": "Ninguna barra de precios ni factor con fecha ≥ 2023-01-01 se leyó; ningún evento del holdout. La evaluación out-of-sample corre una sola vez y con el protocolo sin cambios."
+  },
+  "reading": "resultados in-sample 2016–2022; el holdout sigue cerrado, así que ninguno habilita por sí solo una conclusión de inversión. El detalle está en las secciones 3–8."
+ },
+ "trials_log": {
+  "doc": "docs/trials_log.md",
+  "config": "56018a024ef7d9fd",
+  "n_trials_dsr": 26,
+  "runs_logged": 3,
+  "runs": [
+   {
+    "at": "2026-12-01T17:26:10-03:00",
+    "config": "78fe2d32e4bc2aa3",
+    "n_trials": 16,
+    "commit": "4a90aeed3f79",
+    "sample": "piloto 2019 + 2022",
+    "note": "Precedida por 2 corridas de depuración del mismo conjunto (N no cambia), anotadas en el log."
+   },
+   {
+    "at": "2026-12-02T13:51:38-03:00",
+    "config": "56018a024ef7d9fd",
+    "n_trials": 26,
+    "commit": "e70821c7b8cc",
+    "sample": "2016q1..2022q4",
+    "note": "Falló al renderizar el informe; no se leyó ningún resultado. Se re-corrió con semillas fijas."
+   },
+   {
+    "at": "2026-12-02T13:52:54-03:00",
+    "config": "56018a024ef7d9fd",
+    "n_trials": 26,
+    "commit": "e70821c7b8cc",
+    "sample": "2016q1..2022q4",
+    "note": "Corrida oficial del reporte t4b 2016–2022."
+   }
+  ]
+ },
+ "sample": {
+  "primary_investable_events": 1082,
+  "sets": [
+   {
+    "set": "Primarios invertibles",
+    "events": 1082,
+    "with_entry_bar": 1079,
+    "without_valid_entry": 3,
+    "horizons": {
+     "1": {
+      "ok": 1079,
+      "censored": 0,
+      "truncated": 0
+     },
+     "5": {
+      "ok": 1079,
+      "censored": 0,
+      "truncated": 0
+     },
+     "20": {
+      "ok": 1067,
+      "censored": 12,
+      "truncated": 0
+     },
+     "60": {
+      "ok": 1038,
+      "censored": 41,
+      "truncated": 0
+     }
+    }
+   },
+   {
+    "set": "S1 Mat. B",
+    "events": 1184,
+    "with_entry_bar": 1181,
+    "without_valid_entry": 3,
+    "horizons": {
+     "1": {
+      "ok": 1181,
+      "censored": 0,
+      "truncated": 0
+     },
+     "5": {
+      "ok": 1181,
+      "censored": 0,
+      "truncated": 0
+     },
+     "20": {
+      "ok": 1167,
+      "censored": 14,
+      "truncated": 0
+     },
+     "60": {
+      "ok": 1137,
+      "censored": 44,
+      "truncated": 0
+     }
+    }
+   },
+   {
+    "set": "S2 con precio idéntico",
+    "events": 1137,
+    "with_entry_bar": 1134,
+    "without_valid_entry": 3,
+    "horizons": {
+     "1": {
+      "ok": 1134,
+      "censored": 0,
+      "truncated": 0
+     },
+     "5": {
+      "ok": 1134,
+      "censored": 0,
+      "truncated": 0
+     },
+     "20": {
+      "ok": 1121,
+      "censored": 13,
+      "truncated": 0
+     },
+     "60": {
+      "ok": 1092,
+      "censored": 42,
+      "truncated": 0
+     }
+    }
+   },
+   {
+    "set": "S3 ≥ 2",
+    "events": 2656,
+    "with_entry_bar": 2652,
+    "without_valid_entry": 4,
+    "horizons": {
+     "1": {
+      "ok": 2652,
+      "censored": 0,
+      "truncated": 0
+     },
+     "5": {
+      "ok": 2651,
+      "censored": 1,
+      "truncated": 0
+     },
+     "20": {
+      "ok": 2628,
+      "censored": 24,
+      "truncated": 0
+     },
+     "60": {
+      "ok": 2558,
+      "censored": 94,
+      "truncated": 0
+     }
+    }
+   },
+   {
+    "set": "Controles individuales invertibles",
+    "events": 9650,
+    "with_entry_bar": 9643,
+    "without_valid_entry": 7,
+    "horizons": {
+     "1": {
+      "ok": 9643,
+      "censored": 0,
+      "truncated": 0
+     },
+     "5": {
+      "ok": 9637,
+      "censored": 6,
+      "truncated": 0
+     },
+     "20": {
+      "ok": 9545,
+      "censored": 98,
+      "truncated": 0
+     },
+     "60": {
+      "ok": 9307,
+      "censored": 336,
+      "truncated": 0
+     }
+    }
+   }
+  ],
+  "no_valid_entry_reasons_all_sets": {
+   "no_entry_bar": 13,
+   "no_price_series": 6,
+   "no_entry_date_or_holdout": 1
+  },
+  "issuers_without_return": [
+   {
+    "issuer_name": "Avenzo Therapeutics, Inc.",
+    "ticker": "AVZO",
+    "reason": "no_price_series",
+    "events": 6
+   },
+   {
+    "issuer_name": "CRESCENT BIOPHARMA, INC.",
+    "ticker": "CBIO",
+    "reason": "no_entry_bar",
+    "events": 2
+   },
+   {
+    "issuer_name": "INNOVATE Corp.",
+    "ticker": "VATE",
+    "reason": "no_entry_bar",
+    "events": 11
+   },
+   {
+    "issuer_name": "Target Hospitality Corp.",
+    "ticker": "TH",
+    "reason": "no_entry_date_or_holdout",
+    "events": 1
+   }
+  ],
+  "missing_executable_price": 868,
+  "notes": [
+   "cens. = salida en 2023 (muralla del holdout, 03c.2); trunc. = la serie termina antes de la salida (posible deslistado intra-ventana).",
+   "Eventos con serie truncada antes de H (posible deslistado intra-ventana): ninguno."
+  ]
+ },
+ "return_anatomy": {
+  "definition": "Tramo 1 = adj_close(entry−1) / adj_close(first_tx) − 1; tramo 2 = adj_open(entry) / adj_close(entry−1) − 1; tramo 3 = adj_close(salida_H) / adj_open(entry) − 1. BHAR = tramo 3 − retorno compuesto de mkt_rf + rf en las mismas sesiones. Sólo el tramo 3 / BHAR es capturable.",
+  "inference": "IC 95 % por bootstrap de emisor; t con errores agrupados emisor × mes.",
+  "rows": [
+   {
+    "id": "pre_filing",
+    "label": "Tramo 1 · pre-filing",
+    "n": 1079,
+    "mean": "+0.64",
+    "median": "+0.17",
+    "win_rate": "51.1",
+    "ci95": [
+     "-0.07",
+     "+1.33"
+    ],
+    "t": "0.44",
+    "p": "0.6603",
+    "capturable": false
+   },
+   {
+    "id": "open_gap",
+    "label": "Tramo 2 · salto de apertura",
+    "n": 1079,
+    "mean": "+1.10",
+    "median": "+0.83",
+    "win_rate": "73.6",
+    "ci95": [
+     "+0.89",
+     "+1.31"
+    ],
+    "t": "4.25",
+    "p": "5.7e-05",
+    "capturable": false
+   },
+   {
+    "id": "drift_1",
+    "label": "Tramo 3 · deriva H=1",
+    "n": 1079,
+    "mean": "+0.48",
+    "median": "+0.20",
+    "win_rate": "52.1",
+    "ci95": [
+     "+0.19",
+     "+0.79"
+    ],
+    "t": "2.53",
+    "p": "0.0134",
+    "capturable": true
+   },
+   {
+    "id": "drift_5",
+    "label": "Tramo 3 · deriva H=5",
+    "n": 1079,
+    "mean": "+0.40",
+    "median": "+0.00",
+    "win_rate": "49.9",
+    "ci95": [
+     "-0.40",
+     "+1.29"
+    ],
+    "t": "0.62",
+    "p": "0.5361",
+    "capturable": true
+   },
+   {
+    "id": "drift_20",
+    "label": "Tramo 3 · deriva H=20",
+    "n": 1067,
+    "mean": "+2.02",
+    "median": "+1.70",
+    "win_rate": "57.2",
+    "ci95": [
+     "+0.79",
+     "+3.37"
+    ],
+    "t": "1.72",
+    "p": "0.0888",
+    "capturable": true
+   },
+   {
+    "id": "drift_60",
+    "label": "Tramo 3 · deriva H=60",
+    "n": 1038,
+    "mean": "+9.72",
+    "median": "+6.05",
+    "win_rate": "61.6",
+    "ci95": [
+     "+7.29",
+     "+12.11"
+    ],
+    "t": "1.94",
+    "p": "0.0558",
+    "capturable": true
+   },
+   {
+    "id": "mkt_1",
+    "label": "Mercado H=1",
+    "n": 1079,
+    "mean": "-0.23",
+    "median": "+0.01",
+    "win_rate": "50.6",
+    "ci95": [
+     "-0.41",
+     "-0.06"
+    ],
+    "t": "-0.97",
+    "p": "0.3339",
+    "capturable": false
+   },
+   {
+    "id": "mkt_5",
+    "label": "Mercado H=5",
+    "n": 1079,
+    "mean": "-0.56",
+    "median": "+0.24",
+    "win_rate": "53.0",
+    "ci95": [
+     "-0.83",
+     "-0.30"
+    ],
+    "t": "-0.81",
+    "p": "0.4211",
+    "capturable": false
+   },
+   {
+    "id": "mkt_20",
+    "label": "Mercado H=20",
+    "n": 1067,
+    "mean": "+1.41",
+    "median": "+1.80",
+    "win_rate": "65.7",
+    "ci95": [
+     "+0.96",
+     "+1.84"
+    ],
+    "t": "1.67",
+    "p": "0.0986",
+    "capturable": false
+   },
+   {
+    "id": "mkt_60",
+    "label": "Mercado H=60",
+    "n": 1038,
+    "mean": "+6.16",
+    "median": "+5.11",
+    "win_rate": "76.6",
+    "ci95": [
+     "+5.58",
+     "+6.79"
+    ],
+    "t": "2.35",
+    "p": "0.0213",
+    "capturable": false
+   },
+   {
+    "id": "bhar_1",
+    "label": "BHAR mercado H=1",
+    "n": 1079,
+    "mean": "+0.71",
+    "median": "+0.32",
+    "win_rate": "54.5",
+    "ci95": [
+     "+0.41",
+     "+1.01"
+    ],
+    "t": "4.21",
+    "p": "6.5e-05",
+    "capturable": true
+   },
+   {
+    "id": "bhar_5",
+    "label": "BHAR mercado H=5",
+    "n": 1079,
+    "mean": "+0.96",
+    "median": "+0.10",
+    "win_rate": "50.9",
+    "ci95": [
+     "+0.23",
+     "+1.75"
+    ],
+    "t": "2.44",
+    "p": "0.0167",
+    "capturable": true
+   },
+   {
+    "id": "bhar_20",
+    "label": "BHAR mercado H=20",
+    "n": 1067,
+    "mean": "+0.61",
+    "median": "-0.01",
+    "win_rate": "50.0",
+    "ci95": [
+     "-0.43",
+     "+1.77"
+    ],
+    "t": "0.74",
+    "p": "0.4585",
+    "capturable": true
+   },
+   {
+    "id": "bhar_60",
+    "label": "BHAR mercado H=60",
+    "n": 1038,
+    "mean": "+3.56",
+    "median": "+0.31",
+    "win_rate": "51.5",
+    "ci95": [
+     "+1.40",
+     "+5.69"
+    ],
+    "t": "1.43",
+    "p": "0.1562",
+    "capturable": true
+   }
+  ]
+ },
+ "ctpr": {
+  "notes": "Exceso diario del portafolio sobre RF. Newey-West HAC con maxlags = 5. ADDV = ponderado por ADDV 60 d con tope 10 % (no hay value-weighted).",
+  "regressions": [
+   {
+    "weights": "EW",
+    "h": 20,
+    "model": "capm",
+    "days": 1722,
+    "alpha_daily_bps": "3.28",
+    "alpha_annual": "+8.3",
+    "t": "0.85",
+    "p": "0.3937",
+    "r2": "0.43",
+    "beta_mkt": "1.18",
+    "beta_smb": null,
+    "beta_hml": null,
+    "beta_mom": null,
+    "beta_st_rev": null,
+    "nw_rule_lags": 7
+   },
+   {
+    "weights": "EW",
+    "h": 20,
+    "model": "ff5",
+    "days": 1722,
+    "alpha_daily_bps": "4.82",
+    "alpha_annual": "+12.1",
+    "t": "1.48",
+    "p": "0.1396",
+    "r2": "0.57",
+    "beta_mkt": "1.01",
+    "beta_smb": "0.99",
+    "beta_hml": "0.42",
+    "beta_mom": null,
+    "beta_st_rev": null,
+    "nw_rule_lags": 7
+   },
+   {
+    "weights": "EW",
+    "h": 20,
+    "model": "ff5_mom_strev",
+    "days": 1722,
+    "alpha_daily_bps": "3.92",
+    "alpha_annual": "+9.9",
+    "t": "1.20",
+    "p": "0.2285",
+    "r2": "0.59",
+    "beta_mkt": "0.94",
+    "beta_smb": "0.89",
+    "beta_hml": "0.24",
+    "beta_mom": "-0.24",
+    "beta_st_rev": "0.22",
+    "nw_rule_lags": 7
+   },
+   {
+    "weights": "EW",
+    "h": 60,
+    "model": "capm",
+    "days": 1753,
+    "alpha_daily_bps": "1.61",
+    "alpha_annual": "+4.1",
+    "t": "0.58",
+    "p": "0.5612",
+    "r2": "0.59",
+    "beta_mkt": "1.18",
+    "beta_smb": null,
+    "beta_hml": null,
+    "beta_mom": null,
+    "beta_st_rev": null,
+    "nw_rule_lags": 7
+   },
+   {
+    "weights": "EW",
+    "h": 60,
+    "model": "ff5",
+    "days": 1753,
+    "alpha_daily_bps": "2.86",
+    "alpha_annual": "+7.2",
+    "t": "1.39",
+    "p": "0.1655",
+    "r2": "0.79",
+    "beta_mkt": "1.04",
+    "beta_smb": "0.97",
+    "beta_hml": "0.46",
+    "beta_mom": null,
+    "beta_st_rev": null,
+    "nw_rule_lags": 7
+   },
+   {
+    "weights": "EW",
+    "h": 60,
+    "model": "ff5_mom_strev",
+    "days": 1753,
+    "alpha_daily_bps": "2.00",
+    "alpha_annual": "+5.0",
+    "t": "1.01",
+    "p": "0.3134",
+    "r2": "0.82",
+    "beta_mkt": "0.97",
+    "beta_smb": "0.87",
+    "beta_hml": "0.26",
+    "beta_mom": "-0.25",
+    "beta_st_rev": "0.24",
+    "nw_rule_lags": 7
+   },
+   {
+    "weights": "ADDV",
+    "h": 20,
+    "model": "capm",
+    "days": 1722,
+    "alpha_daily_bps": "3.10",
+    "alpha_annual": "+7.8",
+    "t": "0.80",
+    "p": "0.4224",
+    "r2": "0.44",
+    "beta_mkt": "1.21",
+    "beta_smb": null,
+    "beta_hml": null,
+    "beta_mom": null,
+    "beta_st_rev": null,
+    "nw_rule_lags": 7
+   },
+   {
+    "weights": "ADDV",
+    "h": 20,
+    "model": "ff5",
+    "days": 1722,
+    "alpha_daily_bps": "4.72",
+    "alpha_annual": "+11.9",
+    "t": "1.43",
+    "p": "0.1532",
+    "r2": "0.57",
+    "beta_mkt": "1.05",
+    "beta_smb": "0.95",
+    "beta_hml": "0.43",
+    "beta_mom": null,
+    "beta_st_rev": null,
+    "nw_rule_lags": 7
+   },
+   {
+    "weights": "ADDV",
+    "h": 20,
+    "model": "ff5_mom_strev",
+    "days": 1722,
+    "alpha_daily_bps": "3.71",
+    "alpha_annual": "+9.4",
+    "t": "1.13",
+    "p": "0.2591",
+    "r2": "0.59",
+    "beta_mkt": "0.97",
+    "beta_smb": "0.84",
+    "beta_hml": "0.21",
+    "beta_mom": "-0.29",
+    "beta_st_rev": "0.25",
+    "nw_rule_lags": 7
+   },
+   {
+    "weights": "ADDV",
+    "h": 60,
+    "model": "capm",
+    "days": 1753,
+    "alpha_daily_bps": "0.79",
+    "alpha_annual": "+2.0",
+    "t": "0.28",
+    "p": "0.7796",
+    "r2": "0.59",
+    "beta_mkt": "1.23",
+    "beta_smb": null,
+    "beta_hml": null,
+    "beta_mom": null,
+    "beta_st_rev": null,
+    "nw_rule_lags": 7
+   },
+   {
+    "weights": "ADDV",
+    "h": 60,
+    "model": "ff5",
+    "days": 1753,
+    "alpha_daily_bps": "2.30",
+    "alpha_annual": "+5.8",
+    "t": "1.04",
+    "p": "0.2986",
+    "r2": "0.75",
+    "beta_mkt": "1.09",
+    "beta_smb": "0.85",
+    "beta_hml": "0.45",
+    "beta_mom": null,
+    "beta_st_rev": null,
+    "nw_rule_lags": 7
+   },
+   {
+    "weights": "ADDV",
+    "h": 60,
+    "model": "ff5_mom_strev",
+    "days": 1753,
+    "alpha_daily_bps": "1.23",
+    "alpha_annual": "+3.1",
+    "t": "0.59",
+    "p": "0.5522",
+    "r2": "0.80",
+    "beta_mkt": "1.00",
+    "beta_smb": "0.71",
+    "beta_hml": "0.20",
+    "beta_mom": "-0.33",
+    "beta_st_rev": "0.30",
+    "nw_rule_lags": 7
+   }
+  ],
+  "primary_family": {
+   "method": "Holm-Bonferroni, FWER 5 %",
+   "rows": [
+    {
+     "weights": "EW",
+     "h": 20,
+     "alpha_annual": "+9.9",
+     "t": "1.20",
+     "p_raw": "0.2285",
+     "p_holm": "0.9140"
+    },
+    {
+     "weights": "EW",
+     "h": 60,
+     "alpha_annual": "+5.0",
+     "t": "1.01",
+     "p_raw": "0.3134",
+     "p_holm": "0.9140"
+    },
+    {
+     "weights": "ADDV",
+     "h": 20,
+     "alpha_annual": "+9.4",
+     "t": "1.13",
+     "p_raw": "0.2591",
+     "p_holm": "0.9140"
+    },
+    {
+     "weights": "ADDV",
+     "h": 60,
+     "alpha_annual": "+3.1",
+     "t": "0.59",
+     "p_raw": "0.5522",
+     "p_holm": "0.9140"
+    }
+   ]
+  },
+  "activity": [
+   {
+    "weights": "EW",
+    "h": 20,
+    "events_with_position": 1079,
+    "days_ge1": 1722,
+    "days_ge5": 1280,
+    "avg_positions": "12.5"
+   },
+   {
+    "weights": "EW",
+    "h": 60,
+    "events_with_position": 1079,
+    "days_ge1": 1753,
+    "days_ge5": 1742,
+    "avg_positions": "36.2"
+   },
+   {
+    "weights": "ADDV",
+    "h": 20,
+    "events_with_position": 1079,
+    "days_ge1": 1722,
+    "days_ge5": 1280,
+    "avg_positions": "12.5"
+   },
+   {
+    "weights": "ADDV",
+    "h": 60,
+    "events_with_position": 1079,
+    "days_ge1": 1753,
+    "days_ge5": 1742,
+    "avg_positions": "36.2"
+   }
+  ],
+  "costs": {
+   "notes": "Costos round-trip (mitad al entrar, mitad al salir de cada posición; sin costos de rebalanceo). Retorno anual = media diaria × 252.",
+   "dsr_n": 26,
+   "dsr_var_sr": "2.65e-03",
+   "rows": [
+    {
+     "weights": "EW",
+     "h": 20,
+     "cost_bps": 0,
+     "ret_annual": "+22.8",
+     "ret_cum_active": "+209.9",
+     "sharpe": "0.61",
+     "alpha_net_annual": "+9.9",
+     "t_alpha": "1.20",
+     "dsr": "0.00"
+    },
+    {
+     "weights": "EW",
+     "h": 20,
+     "cost_bps": 20,
+     "ret_annual": "+19.8",
+     "ret_cum_active": "+152.4",
+     "sharpe": "0.53",
+     "alpha_net_annual": "+6.9",
+     "t_alpha": "0.84",
+     "dsr": "0.00"
+    },
+    {
+     "weights": "EW",
+     "h": 20,
+     "cost_bps": 50,
+     "ret_annual": "+15.3",
+     "ret_cum_active": "+85.4",
+     "sharpe": "0.40",
+     "alpha_net_annual": "+2.3",
+     "t_alpha": "0.29",
+     "dsr": "0.00"
+    },
+    {
+     "weights": "EW",
+     "h": 20,
+     "cost_bps": 100,
+     "ret_annual": "+7.8",
+     "ret_cum_active": "+10.9",
+     "sharpe": "0.19",
+     "alpha_net_annual": "-5.2",
+     "t_alpha": "-0.64",
+     "dsr": "0.00"
+    },
+    {
+     "weights": "EW",
+     "h": 60,
+     "cost_bps": 0,
+     "ret_annual": "+20.1",
+     "ret_cum_active": "+193.0",
+     "sharpe": "0.63",
+     "alpha_net_annual": "+5.0",
+     "t_alpha": "1.01",
+     "dsr": "0.00"
+    },
+    {
+     "weights": "EW",
+     "h": 60,
+     "cost_bps": 20,
+     "ret_annual": "+19.2",
+     "ret_cum_active": "+174.1",
+     "sharpe": "0.60",
+     "alpha_net_annual": "+4.1",
+     "t_alpha": "0.82",
+     "dsr": "0.00"
+    },
+    {
+     "weights": "EW",
+     "h": 60,
+     "cost_bps": 50,
+     "ret_annual": "+17.7",
+     "ret_cum_active": "+148.1",
+     "sharpe": "0.55",
+     "alpha_net_annual": "+2.6",
+     "t_alpha": "0.53",
+     "dsr": "0.00"
+    },
+    {
+     "weights": "EW",
+     "h": 60,
+     "cost_bps": 100,
+     "ret_annual": "+15.3",
+     "ret_cum_active": "+110.0",
+     "sharpe": "0.47",
+     "alpha_net_annual": "+0.2",
+     "t_alpha": "0.05",
+     "dsr": "0.00"
+    },
+    {
+     "weights": "ADDV",
+     "h": 20,
+     "cost_bps": 0,
+     "ret_annual": "+22.7",
+     "ret_cum_active": "+203.3",
+     "sharpe": "0.60",
+     "alpha_net_annual": "+9.4",
+     "t_alpha": "1.13",
+     "dsr": "0.00"
+    },
+    {
+     "weights": "ADDV",
+     "h": 20,
+     "cost_bps": 20,
+     "ret_annual": "+19.7",
+     "ret_cum_active": "+147.0",
+     "sharpe": "0.52",
+     "alpha_net_annual": "+6.3",
+     "t_alpha": "0.77",
+     "dsr": "0.00"
+    },
+    {
+     "weights": "ADDV",
+     "h": 20,
+     "cost_bps": 50,
+     "ret_annual": "+15.2",
+     "ret_cum_active": "+81.4",
+     "sharpe": "0.39",
+     "alpha_net_annual": "+1.8",
+     "t_alpha": "0.22",
+     "dsr": "0.00"
+    },
+    {
+     "weights": "ADDV",
+     "h": 20,
+     "cost_bps": 100,
+     "ret_annual": "+7.7",
+     "ret_cum_active": "+8.5",
+     "sharpe": "0.18",
+     "alpha_net_annual": "-5.7",
+     "t_alpha": "-0.70",
+     "dsr": "0.00"
+    },
+    {
+     "weights": "ADDV",
+     "h": 60,
+     "cost_bps": 0,
+     "ret_annual": "+18.7",
+     "ret_cum_active": "+158.9",
+     "sharpe": "0.56",
+     "alpha_net_annual": "+3.1",
+     "t_alpha": "0.59",
+     "dsr": "0.00"
+    },
+    {
+     "weights": "ADDV",
+     "h": 60,
+     "cost_bps": 20,
+     "ret_annual": "+17.8",
+     "ret_cum_active": "+142.1",
+     "sharpe": "0.53",
+     "alpha_net_annual": "+2.1",
+     "t_alpha": "0.41",
+     "dsr": "0.00"
+    },
+    {
+     "weights": "ADDV",
+     "h": 60,
+     "cost_bps": 50,
+     "ret_annual": "+16.3",
+     "ret_cum_active": "+118.9",
+     "sharpe": "0.48",
+     "alpha_net_annual": "+0.7",
+     "t_alpha": "0.13",
+     "dsr": "0.00"
+    },
+    {
+     "weights": "ADDV",
+     "h": 60,
+     "cost_bps": 100,
+     "ret_annual": "+13.9",
+     "ret_cum_active": "+85.0",
+     "sharpe": "0.41",
+     "alpha_net_annual": "-1.8",
+     "t_alpha": "-0.34",
+     "dsr": "0.00"
+    }
+   ]
+  }
+ },
+ "incremental": {
+  "controls_investable": 9650,
+  "excluded_multiunit_window": 2895,
+  "m2_clean": 6755,
+  "issuers_with_multiunit_window": 3035,
+  "matching": {
+   "method": "Emparejamiento óptimo sin reemplazo dentro del trimestre de entry_date, caliper 0,25 DE por variable",
+   "clusters": 1082,
+   "matched_1to1": 943,
+   "matched_1to3_full": 444,
+   "matched_1to3_any": 835
+  },
+  "balance_1to1": [
+   {
+    "variable": "log_total_usd",
+    "mean_clusters_all": "12.908",
+    "mean_m2_all": "11.836",
+    "smd_before": "0.752",
+    "mean_clusters_matched": "12.709",
+    "mean_controls_matched": "12.665",
+    "smd_after": "0.043"
+   },
+   {
+    "variable": "log_addv",
+    "mean_clusters_all": "16.153",
+    "mean_m2_all": "16.600",
+    "smd_before": "-0.238",
+    "mean_clusters_matched": "16.116",
+    "mean_controls_matched": "16.136",
+    "smd_after": "-0.011"
+   },
+   {
+    "variable": "prior_ret_20d",
+    "mean_clusters_all": "-0.119",
+    "mean_m2_all": "0.009",
+    "smd_before": "-0.058",
+    "mean_clusters_matched": "-0.117",
+    "mean_controls_matched": "-0.056",
+    "smd_after": "-0.279"
+   },
+   {
+    "variable": "prior_ret_60d",
+    "mean_clusters_all": "-0.167",
+    "mean_m2_all": "-0.023",
+    "smd_before": "-0.269",
+    "mean_clusters_matched": "-0.165",
+    "mean_controls_matched": "-0.081",
+    "smd_after": "-0.297"
+   },
+   {
+    "variable": "vol_60d",
+    "mean_clusters_all": "0.037",
+    "mean_m2_all": "0.034",
+    "smd_before": "0.011",
+    "mean_clusters_matched": "0.037",
+    "mean_controls_matched": "0.031",
+    "smd_after": "0.276"
+   }
+  ],
+  "matched_differential": [
+   {
+    "matching": "1:1",
+    "h": 1,
+    "pairs": 939,
+    "bhar_cluster": "+0.71",
+    "bhar_control": "+0.70",
+    "diff_mean": "+0.01",
+    "diff_median": "-0.04",
+    "t": "0.04",
+    "p": "0.9691",
+    "p_wilcoxon": "0.7987",
+    "p_permutation": "0.9724"
+   },
+   {
+    "matching": "1:1",
+    "h": 5,
+    "pairs": 938,
+    "bhar_cluster": "+0.81",
+    "bhar_control": "+0.75",
+    "diff_mean": "+0.06",
+    "diff_median": "-0.54",
+    "t": "0.13",
+    "p": "0.8991",
+    "p_wilcoxon": "0.3181",
+    "p_permutation": "0.9045"
+   },
+   {
+    "matching": "1:1",
+    "h": 20,
+    "pairs": 916,
+    "bhar_cluster": "+0.81",
+    "bhar_control": "+0.71",
+    "diff_mean": "+0.09",
+    "diff_median": "+0.16",
+    "t": "0.11",
+    "p": "0.9100",
+    "p_wilcoxon": "0.8430",
+    "p_permutation": "0.8938"
+   },
+   {
+    "matching": "1:1",
+    "h": 60,
+    "pairs": 900,
+    "bhar_cluster": "+3.54",
+    "bhar_control": "+2.90",
+    "diff_mean": "+0.64",
+    "diff_median": "-0.93",
+    "t": "0.34",
+    "p": "0.7351",
+    "p_wilcoxon": "0.8777",
+    "p_permutation": "0.6224"
+   },
+   {
+    "matching": "1:3",
+    "h": 1,
+    "pairs": 832,
+    "bhar_cluster": "+0.73",
+    "bhar_control": "+0.55",
+    "diff_mean": "+0.18",
+    "diff_median": "+0.04",
+    "t": "0.98",
+    "p": "0.3282",
+    "p_wilcoxon": "0.6185",
+    "p_permutation": "0.3591"
+   },
+   {
+    "matching": "1:3",
+    "h": 5,
+    "pairs": 832,
+    "bhar_cluster": "+0.60",
+    "bhar_control": "+0.59",
+    "diff_mean": "+0.01",
+    "diff_median": "-0.53",
+    "t": "0.03",
+    "p": "0.9733",
+    "p_wilcoxon": "0.2801",
+    "p_permutation": "0.9741"
+   },
+   {
+    "matching": "1:3",
+    "h": 20,
+    "pairs": 819,
+    "bhar_cluster": "+0.57",
+    "bhar_control": "+0.43",
+    "diff_mean": "+0.14",
+    "diff_median": "+0.55",
+    "t": "0.21",
+    "p": "0.8346",
+    "p_wilcoxon": "0.8727",
+    "p_permutation": "0.8220"
+   },
+   {
+    "matching": "1:3",
+    "h": 60,
+    "pairs": 799,
+    "bhar_cluster": "+2.49",
+    "bhar_control": "+2.27",
+    "diff_mean": "+0.22",
+    "diff_median": "-0.03",
+    "t": "0.17",
+    "p": "0.8627",
+    "p_wilcoxon": "0.4255",
+    "p_permutation": "0.8505"
+   }
+  ],
+  "regression": {
+   "formula": "bhar_mkt_H ~ is_cluster + log(total_usd) + log(addv_60d) + prior_ret_20d + prior_ret_60d + vol_60d + year_2017 + year_2018 + year_2019 + year_2020 + year_2021 + year_2022",
+   "errors": "errores agrupados emisor × año-mes",
+   "rows": [
+    {
+     "dependent": "bhar_mkt_20",
+     "spec": "dummies de año",
+     "n": 7742,
+     "issuers": 2210,
+     "months": 84,
+     "beta_is_cluster": "-0.43",
+     "se_two_way": "+0.84",
+     "se_ols": "+0.47",
+     "t": "-0.52",
+     "p": "0.6054"
+    },
+    {
+     "dependent": "bhar_mkt_20",
+     "spec": "efectos fijos de mes",
+     "n": 7742,
+     "issuers": 2210,
+     "months": 84,
+     "beta_is_cluster": "-0.00",
+     "se_two_way": "+0.71",
+     "se_ols": "+0.46",
+     "t": "-0.01",
+     "p": "0.9960"
+    },
+    {
+     "dependent": "bhar_mkt_60",
+     "spec": "dummies de año",
+     "n": 7550,
+     "issuers": 2181,
+     "months": 82,
+     "beta_is_cluster": "+1.26",
+     "se_two_way": "+1.27",
+     "se_ols": "+0.86",
+     "t": "0.99",
+     "p": "0.3233"
+    },
+    {
+     "dependent": "bhar_mkt_60",
+     "spec": "efectos fijos de mes",
+     "n": 7550,
+     "issuers": 2181,
+     "months": 82,
+     "beta_is_cluster": "+1.28",
+     "se_two_way": "+1.25",
+     "se_ols": "+0.86",
+     "t": "1.02",
+     "p": "0.3119"
+    }
+   ]
+  }
+ },
+ "secondary_family": {
+  "method": "Benjamini-Hochberg (§5.3, 10 tests)",
+  "note": "Precio ≥ US$ 5 y estabilidad por año quedan fuera de la familia (03c.5): p crudo y un q de familia extendida sólo informativo.",
+  "rows": [
+   {
+    "test": "H2_is_cluster_H20",
+    "family": "secondary",
+    "method": "BHAR regression, 2-way clustered",
+    "n": 7742,
+    "estimate": "-0.43",
+    "t": "-0.52",
+    "p_raw": "0.6054",
+    "q_bh": "0.6054",
+    "q_bh_extended": "0.6054"
+   },
+   {
+    "test": "H3_c_level_vs_directors_H20",
+    "family": "secondary",
+    "method": "BHAR regression within M1, 2-way",
+    "n": 984,
+    "estimate": "-2.17",
+    "t": "-1.78",
+    "p_raw": "0.0783",
+    "q_bh": "0.3357",
+    "q_bh_extended": "0.2426"
+   },
+   {
+    "test": "H2_is_cluster_H60",
+    "family": "secondary",
+    "method": "BHAR regression, 2-way clustered",
+    "n": 7550,
+    "estimate": "+1.26",
+    "t": "0.99",
+    "p_raw": "0.3233",
+    "q_bh": "0.4618",
+    "q_bh_extended": "0.4083"
+   },
+   {
+    "test": "H3_c_level_vs_directors_H60",
+    "family": "secondary",
+    "method": "BHAR regression within M1, 2-way",
+    "n": 957,
+    "estimate": "-2.32",
+    "t": "-1.23",
+    "p_raw": "0.2211",
+    "q_bh": "0.3685",
+    "q_bh_extended": "0.2948"
+   },
+   {
+    "test": "s1_mat_b_alpha7f_EW_H20",
+    "family": "secondary",
+    "method": "CTPR EW 7F, NW(5)",
+    "n": 1181,
+    "estimate": "+11.74",
+    "t": "1.42",
+    "p_raw": "0.1549",
+    "q_bh": "0.3357",
+    "q_bh_extended": "0.2478"
+   },
+   {
+    "test": "s1_mat_b_alpha7f_EW_H60",
+    "family": "secondary",
+    "method": "CTPR EW 7F, NW(5)",
+    "n": 1181,
+    "estimate": "+3.36",
+    "t": "0.71",
+    "p_raw": "0.4783",
+    "q_bh": "0.5314",
+    "q_bh_extended": "0.4991"
+   },
+   {
+    "test": "s2_with_identical_alpha7f_EW_H20",
+    "family": "secondary",
+    "method": "CTPR EW 7F, NW(5)",
+    "n": 1134,
+    "estimate": "+10.32",
+    "t": "1.38",
+    "p_raw": "0.1678",
+    "q_bh": "0.3357",
+    "q_bh_extended": "0.2517"
+   },
+   {
+    "test": "s2_with_identical_alpha7f_EW_H60",
+    "family": "secondary",
+    "method": "CTPR EW 7F, NW(5)",
+    "n": 1134,
+    "estimate": "+3.74",
+    "t": "0.78",
+    "p_raw": "0.4366",
+    "q_bh": "0.5314",
+    "q_bh_extended": "0.4991"
+   },
+   {
+    "test": "s3_2plus_alpha7f_EW_H20",
+    "family": "secondary",
+    "method": "CTPR EW 7F, NW(5)",
+    "n": 2652,
+    "estimate": "+8.48",
+    "t": "1.57",
+    "p_raw": "0.1159",
+    "q_bh": "0.3357",
+    "q_bh_extended": "0.2426"
+   },
+   {
+    "test": "s3_2plus_alpha7f_EW_H60",
+    "family": "secondary",
+    "method": "CTPR EW 7F, NW(5)",
+    "n": 2652,
+    "estimate": "+4.78",
+    "t": "1.56",
+    "p_raw": "0.1195",
+    "q_bh": "0.3357",
+    "q_bh_extended": "0.2426"
+   },
+   {
+    "test": "price_ge_5_alpha7f_EW_H20",
+    "family": "outside",
+    "method": "CTPR EW 7F, NW(5)",
+    "n": 929,
+    "estimate": "+10.98",
+    "t": "1.47",
+    "p_raw": "0.1406",
+    "q_bh": null,
+    "q_bh_extended": "0.2426"
+   },
+   {
+    "test": "price_ge_5_alpha7f_EW_H60",
+    "family": "outside",
+    "method": "CTPR EW 7F, NW(5)",
+    "n": 929,
+    "estimate": "+3.06",
+    "t": "0.73",
+    "p_raw": "0.4678",
+    "q_bh": null,
+    "q_bh_extended": "0.4991"
+   },
+   {
+    "test": "year_2017_minus_2016_BHAR_H20",
+    "family": "outside",
+    "method": "BHAR on year dummy, 2-way clustered",
+    "n": 1067,
+    "estimate": "-3.25",
+    "t": "-1.48",
+    "p_raw": "0.1415",
+    "q_bh": null,
+    "q_bh_extended": "0.2426"
+   },
+   {
+    "test": "year_2018_minus_2016_BHAR_H20",
+    "family": "outside",
+    "method": "BHAR on year dummy, 2-way clustered",
+    "n": 1067,
+    "estimate": "-3.88",
+    "t": "-1.79",
+    "p_raw": "0.0774",
+    "q_bh": null,
+    "q_bh_extended": "0.2426"
+   },
+   {
+    "test": "year_2019_minus_2016_BHAR_H20",
+    "family": "outside",
+    "method": "BHAR on year dummy, 2-way clustered",
+    "n": 1067,
+    "estimate": "-4.18",
+    "t": "-1.74",
+    "p_raw": "0.0848",
+    "q_bh": null,
+    "q_bh_extended": "0.2426"
+   },
+   {
+    "test": "year_2020_minus_2016_BHAR_H20",
+    "family": "outside",
+    "method": "BHAR on year dummy, 2-way clustered",
+    "n": 1067,
+    "estimate": "-4.78",
+    "t": "-1.65",
+    "p_raw": "0.1030",
+    "q_bh": null,
+    "q_bh_extended": "0.2426"
+   },
+   {
+    "test": "year_2021_minus_2016_BHAR_H20",
+    "family": "outside",
+    "method": "BHAR on year dummy, 2-way clustered",
+    "n": 1067,
+    "estimate": "-3.73",
+    "t": "-1.35",
+    "p_raw": "0.1817",
+    "q_bh": null,
+    "q_bh_extended": "0.2565"
+   },
+   {
+    "test": "year_2022_minus_2016_BHAR_H20",
+    "family": "outside",
+    "method": "BHAR on year dummy, 2-way clustered",
+    "n": 1067,
+    "estimate": "-7.09",
+    "t": "-3.68",
+    "p_raw": "0.0004",
+    "q_bh": null,
+    "q_bh_extended": "0.0100"
+   },
+   {
+    "test": "year_2017_minus_2016_BHAR_H60",
+    "family": "outside",
+    "method": "BHAR on year dummy, 2-way clustered",
+    "n": 1038,
+    "estimate": "-7.32",
+    "t": "-2.02",
+    "p_raw": "0.0467",
+    "q_bh": null,
+    "q_bh_extended": "0.2241"
+   },
+   {
+    "test": "year_2018_minus_2016_BHAR_H60",
+    "family": "outside",
+    "method": "BHAR on year dummy, 2-way clustered",
+    "n": 1038,
+    "estimate": "-5.83",
+    "t": "-1.50",
+    "p_raw": "0.1380",
+    "q_bh": null,
+    "q_bh_extended": "0.2426"
+   },
+   {
+    "test": "year_2019_minus_2016_BHAR_H60",
+    "family": "outside",
+    "method": "BHAR on year dummy, 2-way clustered",
+    "n": 1038,
+    "estimate": "-13.02",
+    "t": "-3.18",
+    "p_raw": "0.0021",
+    "q_bh": null,
+    "q_bh_extended": "0.0255"
+   },
+   {
+    "test": "year_2020_minus_2016_BHAR_H60",
+    "family": "outside",
+    "method": "BHAR on year dummy, 2-way clustered",
+    "n": 1038,
+    "estimate": "+4.10",
+    "t": "0.76",
+    "p_raw": "0.4467",
+    "q_bh": null,
+    "q_bh_extended": "0.4991"
+   },
+   {
+    "test": "year_2021_minus_2016_BHAR_H60",
+    "family": "outside",
+    "method": "BHAR on year dummy, 2-way clustered",
+    "n": 1038,
+    "estimate": "-10.09",
+    "t": "-2.37",
+    "p_raw": "0.0201",
+    "q_bh": null,
+    "q_bh_extended": "0.1208"
+   },
+   {
+    "test": "year_2022_minus_2016_BHAR_H60",
+    "family": "outside",
+    "method": "BHAR on year dummy, 2-way clustered",
+    "n": 1038,
+    "estimate": "-8.70",
+    "t": "-2.40",
+    "p_raw": "0.0189",
+    "q_bh": null,
+    "q_bh_extended": "0.1208"
+   }
+  ]
+ },
+ "by_set": [
+  {
+   "set": "Primario",
+   "events": 1082,
+   "bhar_20": "+0.61",
+   "t_bhar_20": "0.74",
+   "alpha7f_ew_20": "+9.9",
+   "t_alpha_20": "1.20",
+   "bhar_60": "+3.56",
+   "t_bhar_60": "1.43",
+   "alpha7f_ew_60": "+5.0",
+   "t_alpha_60": "1.01"
+  },
+  {
+   "set": "≥ 1 C-level",
+   "events": 800,
+   "bhar_20": "+0.32",
+   "t_bhar_20": "0.37",
+   "alpha7f_ew_20": null,
+   "t_alpha_20": null,
+   "bhar_60": "+3.05",
+   "t_bhar_60": "0.99",
+   "alpha7f_ew_60": null,
+   "t_alpha_60": null
+  },
+  {
+   "set": "Sólo directores",
+   "events": 199,
+   "bhar_20": "+2.20",
+   "t_bhar_20": "2.10",
+   "alpha7f_ew_20": null,
+   "t_alpha_20": null,
+   "bhar_60": "+5.01",
+   "t_bhar_60": "2.71",
+   "alpha7f_ew_60": null,
+   "t_alpha_60": null
+  },
+  {
+   "set": "Precio ≥ US$ 5",
+   "events": 930,
+   "bhar_20": "-0.09",
+   "t_bhar_20": "-0.10",
+   "alpha7f_ew_20": "+11.0",
+   "t_alpha_20": "1.47",
+   "bhar_60": "+2.21",
+   "t_bhar_60": "1.45",
+   "alpha7f_ew_60": "+3.1",
+   "t_alpha_60": "0.73"
+  },
+  {
+   "set": "S1 Mat. B",
+   "events": 1184,
+   "bhar_20": "+0.74",
+   "t_bhar_20": "0.88",
+   "alpha7f_ew_20": "+11.7",
+   "t_alpha_20": "1.42",
+   "bhar_60": "+3.15",
+   "t_bhar_60": "1.34",
+   "alpha7f_ew_60": "+3.4",
+   "t_alpha_60": "0.71"
+  },
+  {
+   "set": "S2 con idéntico",
+   "events": 1137,
+   "bhar_20": "+0.63",
+   "t_bhar_20": "0.80",
+   "alpha7f_ew_20": "+10.3",
+   "t_alpha_20": "1.38",
+   "bhar_60": "+3.31",
+   "t_bhar_60": "1.40",
+   "alpha7f_ew_60": "+3.7",
+   "t_alpha_60": "0.78"
+  },
+  {
+   "set": "S3 ≥ 2 unidades",
+   "events": 2656,
+   "bhar_20": "+0.40",
+   "t_bhar_20": "0.53",
+   "alpha7f_ew_20": "+8.5",
+   "t_alpha_20": "1.57",
+   "bhar_60": "+1.78",
+   "t_bhar_60": "1.48",
+   "alpha7f_ew_60": "+4.8",
+   "t_alpha_60": "1.56"
+  },
+  {
+   "set": "2016",
+   "events": 101,
+   "bhar_20": "+4.91",
+   "t_bhar_20": "2.84",
+   "alpha7f_ew_20": "+1.7",
+   "t_alpha_20": "0.07",
+   "bhar_60": "+8.46",
+   "t_bhar_60": "2.54",
+   "alpha7f_ew_60": "-6.8",
+   "t_alpha_60": "-0.39"
+  },
+  {
+   "set": "2017",
+   "events": 96,
+   "bhar_20": "+1.66",
+   "t_bhar_20": "1.12",
+   "alpha7f_ew_20": "+26.7",
+   "t_alpha_20": "1.45",
+   "bhar_60": "+1.14",
+   "t_bhar_60": "0.68",
+   "alpha7f_ew_60": "+21.9",
+   "t_alpha_60": "2.36"
+  },
+  {
+   "set": "2018",
+   "events": 140,
+   "bhar_20": "+1.03",
+   "t_bhar_20": "0.72",
+   "alpha7f_ew_20": "+2.2",
+   "t_alpha_20": "0.12",
+   "bhar_60": "+2.63",
+   "t_bhar_60": "1.18",
+   "alpha7f_ew_60": "-4.3",
+   "t_alpha_60": "-0.46"
+  },
+  {
+   "set": "2019",
+   "events": 153,
+   "bhar_20": "+0.73",
+   "t_bhar_20": "0.44",
+   "alpha7f_ew_20": "+25.1",
+   "t_alpha_20": "1.22",
+   "bhar_60": "-4.56",
+   "t_bhar_60": "-1.74",
+   "alpha7f_ew_60": "-2.5",
+   "t_alpha_60": "-0.25"
+  },
+  {
+   "set": "2020",
+   "events": 263,
+   "bhar_20": "+0.13",
+   "t_bhar_20": "0.05",
+   "alpha7f_ew_20": "+18.8",
+   "t_alpha_20": "0.80",
+   "bhar_60": "+12.56",
+   "t_bhar_60": "2.80",
+   "alpha7f_ew_60": "+22.0",
+   "t_alpha_60": "1.49"
+  },
+  {
+   "set": "2021",
+   "events": 120,
+   "bhar_20": "+1.18",
+   "t_bhar_20": "0.52",
+   "alpha7f_ew_20": "+22.1",
+   "t_alpha_20": "0.68",
+   "bhar_60": "-1.63",
+   "t_bhar_60": "-0.56",
+   "alpha7f_ew_60": "+10.4",
+   "t_alpha_60": "0.36"
+  },
+  {
+   "set": "2022",
+   "events": 209,
+   "bhar_20": "-2.18",
+   "t_bhar_20": "-2.14",
+   "alpha7f_ew_20": "-37.5",
+   "t_alpha_20": "-1.80",
+   "bhar_60": "-0.23",
+   "t_bhar_60": "-0.14",
+   "alpha7f_ew_60": "-17.6",
+   "t_alpha_60": "-1.08"
+  }
+ ],
+ "by_year": {
+  "bhar": [
+   {
+    "year": 2016,
+    "h": 20,
+    "label": "2016 BHAR H=20",
+    "n": 100,
+    "mean": "+4.91",
+    "median": "+2.00",
+    "win_rate": "66.0",
+    "ci95": [
+     "+2.18",
+     "+7.98"
+    ],
+    "t": "2.84",
+    "p": "0.0161"
+   },
+   {
+    "year": 2016,
+    "h": 60,
+    "label": "2016 BHAR H=60",
+    "n": 100,
+    "mean": "+8.46",
+    "median": "+2.73",
+    "win_rate": "64.0",
+    "ci95": [
+     "+3.94",
+     "+13.73"
+    ],
+    "t": "2.54",
+    "p": "0.0275"
+   },
+   {
+    "year": 2017,
+    "h": 20,
+    "label": "2017 BHAR H=20",
+    "n": 96,
+    "mean": "+1.66",
+    "median": "+0.72",
+    "win_rate": "54.2",
+    "ci95": [
+     "-0.43",
+     "+3.89"
+    ],
+    "t": "1.12",
+    "p": "0.2871"
+   },
+   {
+    "year": 2017,
+    "h": 60,
+    "label": "2017 BHAR H=60",
+    "n": 96,
+    "mean": "+1.14",
+    "median": "+0.71",
+    "win_rate": "52.1",
+    "ci95": [
+     "-3.33",
+     "+5.62"
+    ],
+    "t": "0.68",
+    "p": "0.5091"
+   },
+   {
+    "year": 2018,
+    "h": 20,
+    "label": "2018 BHAR H=20",
+    "n": 140,
+    "mean": "+1.03",
+    "median": "+1.20",
+    "win_rate": "54.3",
+    "ci95": [
+     "-0.47",
+     "+2.57"
+    ],
+    "t": "0.72",
+    "p": "0.4836"
+   },
+   {
+    "year": 2018,
+    "h": 60,
+    "label": "2018 BHAR H=60",
+    "n": 140,
+    "mean": "+2.63",
+    "median": "+2.89",
+    "win_rate": "57.9",
+    "ci95": [
+     "-0.72",
+     "+5.97"
+    ],
+    "t": "1.18",
+    "p": "0.2639"
+   },
+   {
+    "year": 2019,
+    "h": 20,
+    "label": "2019 BHAR H=20",
+    "n": 152,
+    "mean": "+0.73",
+    "median": "-0.44",
+    "win_rate": "48.0",
+    "ci95": [
+     "-1.21",
+     "+2.70"
+    ],
+    "t": "0.44",
+    "p": "0.6711"
+   },
+   {
+    "year": 2019,
+    "h": 60,
+    "label": "2019 BHAR H=60",
+    "n": 152,
+    "mean": "-4.56",
+    "median": "-5.04",
+    "win_rate": "38.8",
+    "ci95": [
+     "-8.54",
+     "-0.00"
+    ],
+    "t": "-1.74",
+    "p": "0.1093"
+   },
+   {
+    "year": 2020,
+    "h": 20,
+    "label": "2020 BHAR H=20",
+    "n": 263,
+    "mean": "+0.13",
+    "median": "-1.65",
+    "win_rate": "44.5",
+    "ci95": [
+     "-3.15",
+     "+3.63"
+    ],
+    "t": "0.05",
+    "p": "0.9589"
+   },
+   {
+    "year": 2020,
+    "h": 60,
+    "label": "2020 BHAR H=60",
+    "n": 263,
+    "mean": "+12.56",
+    "median": "+3.90",
+    "win_rate": "56.3",
+    "ci95": [
+     "+6.71",
+     "+18.81"
+    ],
+    "t": "2.80",
+    "p": "0.0188"
+   },
+   {
+    "year": 2021,
+    "h": 20,
+    "label": "2021 BHAR H=20",
+    "n": 120,
+    "mean": "+1.18",
+    "median": "+0.11",
+    "win_rate": "51.7",
+    "ci95": [
+     "-1.43",
+     "+4.02"
+    ],
+    "t": "0.52",
+    "p": "0.6159"
+   },
+   {
+    "year": 2021,
+    "h": 60,
+    "label": "2021 BHAR H=60",
+    "n": 120,
+    "mean": "-1.63",
+    "median": "-2.88",
+    "win_rate": "44.2",
+    "ci95": [
+     "-6.61",
+     "+4.03"
+    ],
+    "t": "-0.56",
+    "p": "0.5856"
+   },
+   {
+    "year": 2022,
+    "h": 20,
+    "label": "2022 BHAR H=20",
+    "n": 196,
+    "mean": "-2.18",
+    "median": "-1.03",
+    "win_rate": "44.4",
+    "ci95": [
+     "-4.33",
+     "-0.08"
+    ],
+    "t": "-2.14",
+    "p": "0.0553"
+   },
+   {
+    "year": 2022,
+    "h": 60,
+    "label": "2022 BHAR H=60",
+    "n": 167,
+    "mean": "-0.23",
+    "median": "-0.76",
+    "win_rate": "47.9",
+    "ci95": [
+     "-3.93",
+     "+3.87"
+    ],
+    "t": "-0.14",
+    "p": "0.8941"
+   }
+  ],
+  "coverage": {
+   "provenance": {
+    "kind": "derived",
+    "source": "data/processed/quant/is_2016_2022/results/survival_missing_events.parquet + events_primary.parquet (misma corrida, config 56018a024ef7d9fd)",
+    "definition": "eventos primarios ejecutables / (ejecutables + eventos primarios sin precio ejecutable de §7), por año del evento",
+    "note": "No figura en el reporte t4b: se derivó una vez al versionar este archivo. Los totales coinciden con el reporte (1.082 ejecutables, 868 sin precio, 849 con salida > 180 días)."
+   },
+   "rows": [
+    {
+     "year": 2016,
+     "executable": 101,
+     "missing_no_executable_price": 151,
+     "missing_late_gt_180d": 147,
+     "coverage_pct": "40.1"
+    },
+    {
+     "year": 2017,
+     "executable": 96,
+     "missing_no_executable_price": 121,
+     "missing_late_gt_180d": 116,
+     "coverage_pct": "44.2"
+    },
+    {
+     "year": 2018,
+     "executable": 140,
+     "missing_no_executable_price": 136,
+     "missing_late_gt_180d": 135,
+     "coverage_pct": "50.7"
+    },
+    {
+     "year": 2019,
+     "executable": 153,
+     "missing_no_executable_price": 135,
+     "missing_late_gt_180d": 133,
+     "coverage_pct": "53.1"
+    },
+    {
+     "year": 2020,
+     "executable": 263,
+     "missing_no_executable_price": 166,
+     "missing_late_gt_180d": 160,
+     "coverage_pct": "61.3"
+    },
+    {
+     "year": 2021,
+     "executable": 120,
+     "missing_no_executable_price": 82,
+     "missing_late_gt_180d": 81,
+     "coverage_pct": "59.4"
+    },
+    {
+     "year": 2022,
+     "executable": 209,
+     "missing_no_executable_price": 77,
+     "missing_late_gt_180d": 77,
+     "coverage_pct": "73.1"
+    }
+   ]
+  },
+  "note": "Coeficientes por año y α CTPR por año: estabilidad temporal fuera de la familia de tests (03d.3)."
+ },
+ "survival": {
+  "missing_events": 868,
+  "missing_price_ge_2": 759,
+  "addv_pass_rate": {
+   "num": 1082,
+   "den": 1210,
+   "value": "0.894."
+  },
+  "late_gt_180d": 849,
+  "groups": [
+   {
+    "group": "near_non_ma",
+    "events": 2,
+    "price_ge_2": 0,
+    "investable_estimated": "0.0"
+   },
+   {
+    "group": "near_ma",
+    "events": 8,
+    "price_ge_2": 6,
+    "investable_estimated": "5.4"
+   },
+   {
+    "group": "late_non_ma",
+    "events": 248,
+    "price_ge_2": 194,
+    "investable_estimated": "173.5"
+   },
+   {
+    "group": "late_ma",
+    "events": 601,
+    "price_ge_2": 553,
+    "investable_estimated": "494.5"
+   },
+   {
+    "group": "unknown_timing",
+    "events": 9,
+    "price_ge_2": 6,
+    "investable_estimated": "5.4"
+   }
+  ],
+  "timing_definition": "`near` = salida ≤ 180 días después de `entry_date`; `late` = > 180 días (fuera de la ventana de 60 sesiones); `unknown_timing` = sin fecha terminal o anterior a la entrada. M&A = formularios de fusión/OPA en [−180, +60] días de la salida; no-M&A = salida sin esos formularios (no es quiebra confirmada).",
+  "reading": "849 de 868 eventos faltantes salen del mercado más de 180 días después de la entrada. Durante su ventana de 60 sesiones cotizaban normalmente: faltan porque `yfinance` sólo cubre tickers vigentes, no por un deslistado dentro de la ventana. Imputarles −30 % (S2, S3) es por eso una cota de estrés, no una estimación del retorno de deslistado.",
+  "bounds": [
+   {
+    "h": 20,
+    "scenario": "s0_observed_only",
+    "observed": 1067,
+    "imputed_effective": "0.0",
+    "bhar_mean": "+0.61",
+    "change_vs_observed": "+0.00"
+   },
+   {
+    "h": 20,
+    "scenario": "s1_conservative",
+    "observed": 1067,
+    "imputed_effective": "678.7",
+    "bhar_mean": "-1.55",
+    "change_vs_observed": "-2.17"
+   },
+   {
+    "h": 20,
+    "scenario": "s1b_conservative_late0",
+    "observed": 1067,
+    "imputed_effective": "678.7",
+    "bhar_mean": "+0.37",
+    "change_vs_observed": "-0.24"
+   },
+   {
+    "h": 20,
+    "scenario": "s2_shumway_all_non_ma",
+    "observed": 1067,
+    "imputed_effective": "678.7",
+    "bhar_mean": "-2.70",
+    "change_vs_observed": "-3.31"
+   },
+   {
+    "h": 20,
+    "scenario": "s3_extreme_lower",
+    "observed": 1067,
+    "imputed_effective": "678.7",
+    "bhar_mean": "-2.70",
+    "change_vs_observed": "-3.31"
+   },
+   {
+    "h": 60,
+    "scenario": "s0_observed_only",
+    "observed": 1038,
+    "imputed_effective": "0.0",
+    "bhar_mean": "+3.56",
+    "change_vs_observed": "+0.00"
+   },
+   {
+    "h": 60,
+    "scenario": "s1_conservative",
+    "observed": 1038,
+    "imputed_effective": "678.7",
+    "bhar_mean": "+0.19",
+    "change_vs_observed": "-3.37"
+   },
+   {
+    "h": 60,
+    "scenario": "s1b_conservative_late0",
+    "observed": 1038,
+    "imputed_effective": "678.7",
+    "bhar_mean": "+2.15",
+    "change_vs_observed": "-1.41"
+   },
+   {
+    "h": 60,
+    "scenario": "s2_shumway_all_non_ma",
+    "observed": 1038,
+    "imputed_effective": "678.7",
+    "bhar_mean": "-0.97",
+    "change_vs_observed": "-4.53"
+   },
+   {
+    "h": 60,
+    "scenario": "s3_extreme_lower",
+    "observed": 1038,
+    "imputed_effective": "678.7",
+    "bhar_mean": "-0.97",
+    "change_vs_observed": "-4.53"
+   }
+  ],
+  "imputations": "S1 cercanos sin M&A −30 %, M&A 0 %, tardíos −5 % (S1b: tardíos 0 %); S2 todo no-M&A −30 %, M&A 0 %; S3 cercanos sin M&A −100 %, tardíos no-M&A −30 %, M&A 0 %. `unknown_timing` sigue a los tardíos."
+ }
+}

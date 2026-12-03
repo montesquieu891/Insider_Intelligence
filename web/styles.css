@@ -396,6 +396,136 @@ a.buyer__name:hover { color: var(--accent); }
 .deflist > div { display: grid; gap: 4px; padding-bottom: var(--s3); border-bottom: 1px solid var(--line); }
 .deflist dd { font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.5; }
 
+/* ------------------------------------------------------------------ research (Estudio 2016–2022)
+ * Same semantics: --pre (amber) marks the Pre-market opening gap, the one significant and
+ * non-capturable leg; ink = statistically significant; --bar = inside the noise; --clean =
+ * price coverage; --noise = missing data / pessimistic bound. Bars are CSS on a shared linear
+ * scale (crisp in both themes); the Sharpe curve is one inline SVG styled by the same tokens. */
+.research { max-width: 1180px; }
+.greek { text-transform: none; } /* uppercase labels would turn α/β into Latin-looking Α/Β */
+.research .page-head h1 { max-width: 30ch; }
+.verdict { max-width: 78ch; font: 400 1.04rem/1.65 var(--font-serif); color: var(--ink-2); }
+.verdict b { color: var(--ink); font-weight: 600; }
+.rkpis { margin-top: 0; }
+.rkpis dd { font-size: 1.3rem; }
+.rkpis dd small { display: block; margin: 3px 0 0; }
+.rkpi--pre dt { color: var(--pre); }
+.rkpi--pre dd { color: var(--pre); }
+.summary--tight { margin: var(--s3) 0 var(--s4); }
+.h3 { font: 600 var(--fs-label)/1.2 var(--font-sans); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--muted); padding: var(--s5) 0 var(--s2); }
+.panel-lede { max-width: 92ch; color: var(--ink-2); font-size: var(--fs-md); padding: var(--s4) 0 var(--s3); }
+.panel-lede b { color: var(--ink); font-weight: 600; }
+.rpanel { min-height: 240px; }
+.research .subtabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.research .subtabs::-webkit-scrollbar { display: none; }
+.formula { font-size: 0.78rem; color: var(--ink-2); padding-bottom: var(--s3); word-break: break-word; }
+.hash { display: block; margin-top: 4px; font-size: 0.68rem; color: var(--muted); word-break: break-all; }
+.article-sm { font-size: var(--fs-md); color: var(--ink-2); padding-top: var(--s4); max-width: 70ch; }
+.article-sm b { color: var(--ink); }
+
+.rgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); gap: var(--s7); padding-top: var(--s5); }
+.fig { margin: 0; display: grid; gap: var(--s3); align-content: start; min-width: 0; }
+.fig--side { padding-left: var(--s6); border-left: 1px solid var(--line); }
+.fig__lede { font-size: var(--fs-sm); color: var(--ink-2); }
+
+/* diverging bar rows: label | track | value */
+.dvchart { display: grid; gap: 14px; }
+.dvchart--compact { gap: 8px; }
+.dvgroup { font: 600 0.75rem/1 var(--font-mono); color: var(--ink-2); padding-top: var(--s2); }
+.dv { display: grid; grid-template-columns: minmax(160px, 220px) minmax(0, 1fr) 156px; gap: var(--s4); align-items: center; }
+.dvchart--compact .dv { grid-template-columns: minmax(150px, 190px) minmax(0, 1fr) 128px; gap: var(--s3); }
+.dv__label { display: grid; gap: 3px; font-size: var(--fs-md); color: var(--ink); line-height: 1.3; }
+.dv__label small { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--fs-xs); color: var(--muted); }
+.dv__track { position: relative; height: 22px; }
+.dvchart--compact .dv__track { height: 14px; }
+.dv__grid { position: absolute; top: -4px; bottom: -4px; width: 1px; background: var(--line); }
+.dv__grid--zero { background: var(--ink-2); opacity: 0.55; }
+.dv__bar { position: absolute; top: 0; bottom: 0; background: var(--bar); border-radius: 1px; opacity: 0.75; }
+.dv__ci { position: absolute; top: 50%; height: 1px; background: var(--ink); opacity: 0.75; }
+.dv__ci::before, .dv__ci::after { content: ""; position: absolute; top: -5px; width: 1px; height: 11px; background: var(--ink); }
+.dv__ci::before { left: 0; } .dv__ci::after { right: 0; }
+.dv__v { text-align: right; display: grid; gap: 3px; justify-items: end; }
+.dv__v b { font: 600 0.98rem/1.1 var(--font-mono); letter-spacing: -0.02em; }
+.dv__v small { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 6px; font-size: 0.72rem; color: var(--ink-2); }
+.dv--pre .dv__bar { background: var(--pre); opacity: 1; }
+.dv--pre .dv__v b { color: var(--pre); }
+.dv--ink .dv__bar { background: var(--ink-2); opacity: 0.9; }
+.dv--neg .dv__bar { background: var(--noise); opacity: 0.85; }
+.dv--neg .dv__v b { color: var(--noise); }
+.dv--muted .dv__bar { opacity: 0.45; }
+.dv--axis { align-items: start; }
+.dv__axis { position: relative; height: 16px; }
+.dv__axis > span { position: absolute; transform: translateX(-50%); font: 400 0.68rem/1 var(--font-mono); color: var(--muted); white-space: nowrap; }
+.cap { font: 500 0.66rem/1 var(--font-sans); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.cap--yes { color: var(--ink-2); }
+.sigtag { display: inline-flex; align-items: center; height: 17px; padding: 0 6px; border-radius: 3px; border: 1px solid var(--line-strong); color: var(--muted); font: 500 0.66rem/1 var(--font-sans); white-space: nowrap; }
+.sigtag--on { border-color: transparent; background: var(--pre-soft); color: var(--pre); }
+.sigtag--wall { border-color: transparent; background: var(--clean-soft); color: var(--clean); }
+
+/* Sharpe vs. costs (SVG) */
+.seg__group--sm button { height: 26px; padding: 0 8px; font-size: 0.72rem; white-space: nowrap; }
+.seg__group--sm { width: max-content; }
+.srchart { display: block; width: 100%; max-width: 420px; height: auto; overflow: visible; }
+.srchart__grid { stroke: var(--line); stroke-width: 1; }
+.srchart__tick { fill: var(--muted); font: 400 10px var(--font-mono); }
+.srchart__ln { fill: none; stroke: var(--line-strong); stroke-width: 1.25; }
+.srchart__ln--on { stroke: var(--ink); stroke-width: 2; }
+.srchart__dot { fill: var(--bg); stroke: var(--ink); stroke-width: 1.5; }
+.srchart__v { fill: var(--ink); font: 600 10.5px var(--font-mono); }
+.table.mini { font-size: var(--fs-sm); }
+.table.mini td, .table.mini th { padding: 6px 8px; }
+
+/* research tables */
+.rtable td { padding-block: 9px; }
+.rtable tr.is-primary > td, .rtable tr.is-h3 > td { background: var(--hover); }
+.rtable tr.is-pre > td:first-child { box-shadow: inset 2px 0 0 var(--pre); padding-left: 8px; }
+.rtable b { font-weight: 600; color: var(--ink); }
+.tcell { min-width: 150px; }
+.tmeter { display: inline-flex; align-items: center; gap: 8px; }
+.tmeter__track { position: relative; width: 92px; height: 6px; background: var(--surface-2); border-radius: 1px; }
+.tmeter__fill { position: absolute; inset: 0 auto 0 0; background: var(--bar); border-radius: 1px; }
+.tmeter__fill.is-on { background: var(--pre); }
+.tmeter__ref { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--ink-2); }
+.more-data { padding-top: var(--s3); }
+.more-data > summary { cursor: pointer; color: var(--accent); font: 500 var(--fs-xs)/1.6 var(--font-sans); width: max-content; max-width: 100%; }
+.more-data[open] > summary { padding-bottom: var(--s2); }
+.callout { margin-top: var(--s5); padding: var(--s3) 0 var(--s3) var(--s4); border-left: 2px solid var(--pre); display: grid; gap: 6px; max-width: 92ch; }
+.callout p { font: 400 0.98rem/1.65 var(--font-serif); color: var(--ink-2); }
+.callout b { color: var(--ink); font-weight: 600; }
+
+/* annual regimes: year | coverage | diverging BHAR | value */
+.yrs { display: grid; gap: 10px; padding-top: var(--s4); }
+.yr { display: grid; grid-template-columns: 74px 170px minmax(0, 1fr) 156px; gap: var(--s4); align-items: center; }
+.yr--head > span { font: 500 var(--fs-label)/1.2 var(--font-sans); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--muted); }
+.yr--head > span:last-child { text-align: right; }
+.yr--axis { align-items: start; }
+.yr__year { font-weight: 600; font-size: 0.95rem; display: grid; gap: 2px; }
+.yr__year small { font: 400 0.68rem/1 var(--font-mono); color: var(--muted); }
+.yr__cov { display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--ink-2); }
+.cov { position: relative; flex: 1; height: 8px; background: var(--surface-2); border-radius: 1px; }
+.cov__fill { position: absolute; inset: 0 auto 0 0; background: var(--clean); border-radius: 1px; }
+.cov__fill.is-low { background: var(--noise); opacity: 0.85; }
+.cov__ref { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--ink-2); }
+.yr__covaxis { display: flex; justify-content: space-between; padding-right: 52px; font: 400 0.68rem/1 var(--font-mono); color: var(--muted); }
+.yr .dv__bar.is-sig { background: var(--ink-2); opacity: 0.6; }
+.yr__v { display: grid; gap: 2px; justify-items: end; text-align: right; }
+.yr__v b { font: 600 0.95rem/1.1 var(--font-mono); }
+.yr__v small { font-size: 0.72rem; color: var(--ink-2); }
+
+/* survival */
+.split--surv { padding-top: var(--s2); grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.stack { display: flex; height: 16px; gap: 2px; margin-top: var(--s2); }
+.stack__seg { display: block; min-width: 3px; border-radius: 1px; }
+.stack__seg--near_non_ma { background: var(--noise); }
+.stack__seg--near_ma { background: var(--noise); opacity: 0.55; }
+.stack__seg--late_non_ma { background: var(--ink-2); opacity: 0.8; }
+.stack__seg--late_ma { background: var(--bar); }
+.stack__seg--unknown_timing { background: var(--line-strong); }
+.stack-legend { display: grid; gap: 6px; padding-top: var(--s3); font-size: var(--fs-sm); }
+.stack-legend li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 2px 10px; align-items: baseline; color: var(--ink-2); }
+.stack-legend small { grid-column: 2 / -1; font-size: 0.72rem; }
+.sw { width: 10px; height: 10px; border-radius: 1px; align-self: center; }
+
 /* ------------------------------------------------------------------ states */
 .empty { display: grid; justify-items: start; gap: var(--s3); padding: var(--s6) 0; color: var(--ink-2); }
 .empty h2 { font-size: 1.05rem; }
@@ -419,6 +549,8 @@ a.buyer__name:hover { color: var(--accent); }
 @media (max-width: 1180px) {
   .hide-lg { display: none; }
   .method { grid-template-columns: 1fr; gap: var(--s4); }
+  .rgrid { grid-template-columns: 1fr; gap: var(--s6); }
+  .fig--side { padding: var(--s5) 0 0; border-left: 0; border-top: 1px solid var(--line); }
 }
 @media (max-width: 960px) {
   :root { --gutter: 20px; }
@@ -484,6 +616,40 @@ a.buyer__name:hover { color: var(--accent); }
   .facts { gap: var(--s3) var(--s5); }
   .citations { padding-left: var(--s3); }
   .cite__quote { font-size: 0.92rem; }
+
+  /* research: label + value on one line, the bar underneath at full width */
+  .verdict { font-size: 0.98rem; }
+  .rkpis > div { padding-right: var(--s3); margin-right: var(--s3); }
+  .rkpis dd { font-size: 1.05rem; }
+  .dv, .dvchart--compact .dv { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label value" "track track"; gap: 6px var(--s3); }
+  .dv__label { grid-area: label; }
+  .dv__v { grid-area: value; }
+  .dv__track { grid-area: track; }
+  .dv--axis { grid-template-areas: "axis axis"; }
+  .dv--axis > span { display: none; }
+  .dv__axis { grid-area: axis; }
+  .yr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "year value" "cov cov" "track track"; gap: 6px var(--s3); padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .yr__year { grid-area: year; grid-auto-flow: column; justify-content: start; align-items: baseline; gap: 8px; }
+  .yr__cov { grid-area: cov; }
+  .yr > .dv__track { grid-area: track; }
+  .yr__v { grid-area: value; }
+  .yr--head { display: none; }
+  .yr--axis { grid-template-areas: "axis axis"; border-bottom: 0; }
+  .yr--axis > span, .yr__covaxis { display: none; }
+  .yr--axis > .dv__axis { grid-area: axis; }
+  .tcell { min-width: 0; }
+  .tmeter__track { width: 64px; }
+  .seg__group--sm { width: auto; }
+  .research .subtabs { gap: var(--s4); }
+  /* the 5-column Sharpe table stays a real table on phones */
+  .table.mini { display: table; }
+  .table.mini thead { position: static; width: auto; height: auto; overflow: visible; clip: auto; display: table-header-group; }
+  .table.mini tbody { display: table-row-group; }
+  .table.mini tbody tr { display: table-row; padding: 0; }
+  .table.mini td, .table.mini td:first-child, .table.mini td:last-child { display: table-cell; padding: 6px 6px; border-bottom: 1px solid var(--line); }
+  .table.mini td:first-child { padding-left: 0; }
+  .table.mini td:last-child { padding-right: 0; }
+  .research .subtabs .tab__n { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
