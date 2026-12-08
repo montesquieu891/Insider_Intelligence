@@ -3,11 +3,15 @@
 // Talks only to the read-only REST API (/health, /api/*), so the static files can be hosted
 // elsewhere (set <meta name="api-base">). Every value comes from SEC EDGAR via the API: no
 // market prices, no scores. All interpolated text is HTML-escaped by the `html` tag below and
-// only https://www.sec.gov / https://data.sec.gov links are rendered as external hrefs.
+// only https://www.sec.gov / https://data.sec.gov links are rendered as external hrefs. The one
+// exception is the opt-in price chart of the dossier: web/tradingview.js (official TradingView
+// embed + "Abrir en TradingView" link), loaded only when the visitor asks for it.
 // Superinvestors (13F-HR) views read GET /api/superinvestors[/{cik}] (== data/superinvestors.json,
 // data/managers/{cik}.json): declared holdings and published Q-o-Q rules, never a score.
 
+import { compactUsd, composition, donutArcs, issuerSymbol, rotation } from "./charts.js";
 import { combinedBhar, effectiveCounts, observed, sliderImputation, zeroCrossing } from "./shumway.js";
+import { mountTradingView, tvChartUrl } from "./tradingview.js";
 
 const API_BASE = (document.querySelector('meta[name="api-base"]')?.content || "").replace(/\/$/, "");
 const root = document.documentElement;
@@ -406,9 +410,18 @@ const routes = [
 let navToken = 0;
 let inAppNavs = 0;
 const stale = (token) => token !== navToken;
+// Views register teardown work (third-party iframes, observers) here; it runs on every route change.
+const viewCleanups = [];
+const onLeave = (fn) => viewCleanups.push(fn);
+function runCleanups() {
+  while (viewCleanups.length) {
+    try { viewCleanups.pop()(); } catch (_) { /* a failed teardown never blocks navigation */ }
+  }
+}
 async function route() {
   const hash = location.hash || "#/radar";
   const token = ++navToken;
+  runCleanups();
   for (const [re, fn] of routes) {
     const m = hash.match(re);
     if (!m) continue;
@@ -760,6 +773,8 @@ async function renderCompany(cik, token) {
         : html`<p class="empty" style="padding:16px 0">Ninguna ventana de 7 días de este emisor alcanza un nivel publicado.</p>`}
     </section>
 
+    ${priceBlock(i)}
+
     <section class="section" aria-labelledby="h-tx">
       <div class="section__head"><h2 class="h2" id="h-tx">Transacciones P del emisor</h2>
         <span class="section__aside">montos y precios declarados en cada Form 4</span></div>
@@ -783,6 +798,45 @@ async function renderCompany(cik, token) {
   view.querySelectorAll("[data-ttab]").forEach((b) => b.addEventListener("click", () => show(b.dataset.ttab)));
   // Dossiers with no clean purchase (e.g. everything filtered out) open on the evidence.
   show(d.clean_purchases.length || !d.excluded_purchases.length ? "clean" : "noise");
+  priceWire();
+}
+
+// ---- dossier block: opt-in market price chart (official TradingView embed, web/tradingview.js).
+// Hidden when no ticker of the issuer passes the strict check of web/charts.js (validTicker).
+function priceBlock(i) {
+  const sym = issuerSymbol(i);
+  if (!sym) return "";
+  return html`<section class="section tv" aria-labelledby="h-tv">
+    <div class="section__head"><h2 class="h2" id="h-tv">Cotización de mercado (TradingView)</h2>
+      <button class="btn tv__toggle" type="button" id="tv-toggle" data-symbol="${sym}" aria-expanded="false" aria-controls="tv-panel">Ver gráfico de precio</button></div>
+    <div class="tv__panel" id="tv-panel" hidden><div class="tv__frame" id="tv-host"></div></div>
+    <p class="note tv__note">Gráfico de <span class="mono">${sym}</span> servido por TradingView en tu navegador, sólo si lo abrís: no forma parte de los datos auditados de EDGAR.
+      <a href="${tvChartUrl(sym)}" target="_blank" rel="noopener noreferrer">Abrir en TradingView ↗</a></p>
+  </section>`;
+}
+function priceWire() {
+  const btn = document.getElementById("tv-toggle");
+  if (!btn) return;
+  const panel = document.getElementById("tv-panel"), host = document.getElementById("tv-host");
+  let unmount = null, themeObs = null;
+  const colors = () => {
+    const cs = getComputedStyle(root);
+    return { background: cs.getPropertyValue("--bg").trim(), grid: cs.getPropertyValue("--line").trim() };
+  };
+  const mount = () => { unmount?.(); unmount = mountTradingView(host, btn.dataset.symbol, root.dataset.theme, colors()); };
+  const close = () => { themeObs?.disconnect(); themeObs = null; unmount?.(); unmount = null; };
+  btn.addEventListener("click", () => {
+    const open = btn.getAttribute("aria-expanded") !== "true";
+    btn.setAttribute("aria-expanded", String(open));
+    btn.textContent = open ? "Ocultar gráfico" : "Ver gráfico de precio";
+    panel.hidden = !open;
+    if (!open) { close(); return; }
+    mount();
+    // rebuilt from scratch when the theme changes while the chart is open
+    themeObs = new MutationObserver(mount);
+    themeObs.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  });
+  onLeave(close);
 }
 
 function copyButton(value) {
@@ -2306,6 +2360,7 @@ async function renderManager(cik, qs, token) {
       </dl>
       <p class="si-limit"><b>Rezago regulatorio:</b> el 13F-HR se presenta hasta 45 días después del ${fmtDate(d.period)}; muestra sólo posiciones largas en valores 13(f) de EE. UU.${opt.n_rows ? ` Opciones (${opt.n_rows} filas, ${fmtUsd(opt.value_usd)} nocional declarado) y` : ""}${prn.n_rows ? `${opt.n_rows ? "" : " Montos"} PRN (${prn.n_rows} filas)` : ""}${opt.n_rows || prn.n_rows ? " se cuentan aparte, nunca como acciones." : ""}</p>
     </div>
+    ${portfolioBlock(d)}
     <div class="toolbar si-toolbar">
       <div class="filters"><span class="seg"><span class="seg__group" role="group" aria-label="Filtrar por actividad" id="mgr-f">
         ${SI_FILTERS.map(([key, label, a]) => html`<button type="button" data-f="${key}" aria-pressed="${key === f}">${label} <span class="seg__n">${a ? fmtInt(k[a]) : fmtInt(d.holdings.length)}</span></button>`)}</span></span>
@@ -2320,6 +2375,7 @@ async function renderManager(cik, qs, token) {
 
   const panel = document.getElementById("mgr-panel");
   let filter = f;
+  let pfActive = null; // donut / legend item under the pointer or focus (CUSIP)
   function draw() {
     const act = SI_FILTERS.find(([key]) => key === filter)[2];
     const rows = act ? d.holdings.filter((h) => h.action === act) : d.holdings;
@@ -2331,7 +2387,7 @@ async function renderManager(cik, qs, token) {
         <th scope="col" class="r c-sh">Acciones</th><th scope="col" class="r c-chg">Cambio Q-o-Q</th><th scope="col" class="c-ins">Insiders</th></tr></thead>
       <tbody>${rows.map((h) => {
         const w = h.action === "SOLD_OUT" ? h.prev_weight_pct : h.weight_pct;
-        return html`<tr>
+        return html`<tr data-k="${h.cusip}" class="${h.cusip === pfActive ? "is-hl" : ""}">
           <td class="c-issuer"><div class="issuer"><div class="issuer__top">${siIssuerLink(h.radar, h.ticker || h.cusip)}${h.ticker ? "" : html`<span class="tag" title="CUSIP sin ticker resuelto: nameOfIssuer y CUSIP declarados">CUSIP</span>`}</div>
             <span class="issuer__name" title="${h.name} · ${h.title} · CUSIP ${h.cusip}${h.n_rows > 1 ? ` · ${h.n_rows} filas consolidadas` : ""}">${h.name}</span></div></td>
           <td class="r c-w" data-label="Peso"><span class="num ${h.action === "SOLD_OUT" ? "muted" : ""}" title="${h.action === "SOLD_OUT" ? "Peso en el 13F anterior" : ""}">${fmtPctEs(w)}</span>
@@ -2344,15 +2400,109 @@ async function renderManager(cik, qs, token) {
       })}</tbody></table>
       ${rows.some((h) => h.possible_split) ? html`<p class="note">* El cociente de acciones entre trimestres es entero: puede ser un split y no una compra o venta.</p>` : ""}`.s;
   }
-  document.getElementById("mgr-f").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-f]");
-    if (!b) return;
+  const setFilter = (b) => {
     filter = b.dataset.f;
     view.querySelectorAll("[data-f]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
     history.replaceState(null, "", filter === "all" ? `#/superinvestors/${d.cik}` : `#/superinvestors/${d.cik}?f=${filter}`);
     draw();
+  };
+  document.getElementById("mgr-f").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-f]");
+    if (b) setFilter(b);
   });
   draw();
+  portfolioWire(d, {
+    onActive: (k) => {
+      pfActive = k;
+      panel.querySelectorAll("tr[data-k]").forEach((tr) => tr.classList.toggle("is-hl", tr.dataset.k === k));
+    },
+    onPick: (k) => { // scroll to the position's row (showing every position first if a filter hides it)
+      let tr = panel.querySelector(`tr[data-k="${CSS.escape(k)}"]`);
+      if (!tr) { setFilter(view.querySelector('[data-f="all"]')); tr = panel.querySelector(`tr[data-k="${CSS.escape(k)}"]`); }
+      if (!tr) return;
+      const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      tr.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "center" });
+      tr.classList.remove("is-flash"); void tr.offsetWidth; tr.classList.add("is-flash");
+    },
+  });
+}
+
+// ---- manager page: "Composición de cartera" (donut top 8 + Resto) and quarter activity bar.
+// Math in web/charts.js (pure, tested under Node); every number comes from managers/{cik}.json.
+const ROT_LABEL = { NEW: "Nuevas", ADD: "Aumentos", HOLD: "Sin cambio", REDUCE: "Reducciones" };
+const pct1 = (n) => `${Number(n).toFixed(1).replace(".", ",")}${NB}%`;
+const pfCenter = (C) => html`<span class="pf__big num">${compactUsd(C.total)}</span><span class="pf__lbl">Valor 13F</span>
+  <span class="pf__sub num">Top 10: ${pct1(C.top10Pct)}</span>`;
+const pfReadout = (s) => html`<span class="pf__big pf__big--t ${s.rest ? "" : "mono"}">${s.label}</span><span class="pf__sub num">${pct1(s.pctShown)}</span>
+  <span class="pf__lbl num">${compactUsd(s.value)}</span>`;
+function portfolioBlock(d) {
+  const C = composition(d.holdings);
+  if (!C.n) return "";
+  const R = rotation(d.holdings);
+  const arcs = donutArcs(C.segments.map((s) => s.pct));
+  const segName = (s) => (s.rest ? `Resto · ${plural(s.n, "posición", "posiciones")}` : s.name);
+  const rotParts = R.parts.filter((p) => p.value > 0);
+  return html`<section class="pf" aria-labelledby="h-pf">
+    <div class="pf__head"><h2 class="h3" id="h-pf">Composición de cartera</h2>
+      <span class="section__aside">${plural(C.n, "posición activa", "posiciones activas")} · % del valor 13F declarado</span></div>
+    <div class="pf__body">
+      <div class="pf__donut">
+        <svg viewBox="0 0 200 200" aria-label="Composición: ${C.segments.map((s) => `${s.label} ${pct1(s.pctShown)}`).join(", ")}">
+          ${C.segments.map((s, k) => html`<path class="pf__seg pf-c${s.rest ? "0" : s.slot}" d="${arcs[k].d}" data-k="${s.key}" tabindex="0" role="button"
+            aria-label="${segName(s)}${s.rest ? "" : ` (${s.label})`}: ${pct1(s.pctShown)}, ${fmtUsd(s.value)}"></path>`)}
+        </svg>
+        <div class="pf__center" id="pf-center" aria-live="polite">${pfCenter(C)}</div>
+      </div>
+      <ul class="pf__legend" style="--rows:${Math.ceil(C.segments.length / 2)}" aria-label="Top ${C.top.length}${C.rest ? " + Resto" : ""}">
+        ${C.segments.map((s) => html`<li><button type="button" class="pf__item" data-k="${s.key}" ${s.rest ? "disabled" : ""}
+          title="${s.rest ? "" : `${s.name} · ir a la fila`}"><span class="sw pf-c${s.rest ? "0" : s.slot}"></span>
+          <b class="${s.rest ? "" : "mono"}">${s.label}</b><span class="pf__name">${s.rest ? plural(s.n, "posición", "posiciones") : s.name}</span>
+          <span class="num">${pct1(s.pctShown)}</span><span class="num muted pf__usd" title="${fmtUsdFull(s.value)}">${fmtUsd(s.value)}</span></button></li>`)}
+      </ul>
+      <div class="pf__rot">
+        <div class="pf__rothead"><span class="label">Actividad del trimestre</span>
+          <span class="muted">% del valor actual${d.prev_period ? ` · vs. 13F del ${fmtDate(d.prev_period)}` : ""}</span></div>
+        ${rotParts.length || R.unknown.value ? html`<div class="rotbar" role="img" aria-label="${R.parts.map((p) => `${p.action} ${pct1(p.pct)}`).join(", ")}${R.unknown.n ? `, sin 13F anterior ${pct1(R.unknown.pct)}` : ""}; ${R.soldOut.n} SOLD_OUT">
+          ${rotParts.map((p) => html`<span class="rotbar__seg rot-${p.action}" style="flex-grow:${p.pct.toFixed(4)}" title="${p.action} · ${ROT_LABEL[p.action]}: ${pct1(p.pct)} (${plural(p.n, "posición", "posiciones")})"></span>`)}
+          ${R.unknown.value ? html`<span class="rotbar__seg rot-unknown" style="flex-grow:${R.unknown.pct.toFixed(4)}" title="Sin 13F anterior para comparar: ${pct1(R.unknown.pct)}"></span>` : ""}</div>` : ""}
+        <ul class="rotlegend">
+          ${R.parts.map((p) => html`<li><span class="sw rot-${p.action}"></span><b class="mono">${p.action}</b><span class="num">${pct1(p.pct)}</span><small class="muted num">${fmtInt(p.n)}</small></li>`)}
+          ${R.unknown.n ? html`<li><span class="sw rot-unknown"></span><b>Sin comparación</b><span class="num">${pct1(R.unknown.pct)}</span><small class="muted num">${fmtInt(R.unknown.n)}</small></li>` : ""}
+          <li class="rotlegend__sold"><b class="mono">SOLD_OUT</b><span class="num">${fmtInt(R.soldOut.n)}</span><small class="muted">${R.soldOut.n === 1 ? "posición vendida" : "posiciones vendidas"}${R.soldOut.n ? html` · ${pct1(R.soldOut.prevPct)} del 13F anterior` : ""}</small></li>
+        </ul>
+      </div>
+    </div>
+  </section>`;
+}
+function portfolioWire(d, { onActive, onPick }) {
+  const pf = view.querySelector(".pf");
+  if (!pf) return;
+  const C = composition(d.holdings);
+  const byKey = new Map(C.segments.map((s) => [s.key, s]));
+  const center = document.getElementById("pf-center");
+  let current = null;
+  const set = (k) => {
+    if (k === current) return;
+    current = k;
+    const s = k ? byKey.get(k) : null;
+    pf.classList.toggle("has-active", Boolean(s));
+    pf.querySelectorAll("[data-k]").forEach((el) => el.classList.toggle("is-active", el.dataset.k === k));
+    center.innerHTML = (s ? pfReadout(s) : pfCenter(C)).s;
+    onActive(s && !s.rest ? k : null);
+  };
+  const keyOf = (e) => e.target.closest?.("[data-k]")?.dataset.k || null;
+  pf.addEventListener("pointerover", (e) => { const k = keyOf(e); if (k) set(k); });
+  pf.querySelector(".pf__body").addEventListener("pointerleave", () => set(null));
+  pf.addEventListener("focusin", (e) => set(keyOf(e)));
+  pf.addEventListener("focusout", (e) => { if (!pf.contains(e.relatedTarget)) set(null); });
+  const pick = (e) => {
+    const k = keyOf(e);
+    if (k && !byKey.get(k)?.rest) onPick(k);
+  };
+  pf.addEventListener("click", pick);
+  pf.addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches("path[data-k]")) { e.preventDefault(); pick(e); }
+  });
 }
 
 // ---- dossier block: "Tenencia institucional (13F curados)"

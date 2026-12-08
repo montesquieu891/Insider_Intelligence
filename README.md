@@ -40,11 +40,11 @@ verifica que reproduce al centésimo los valores publicados.
 
 | Módulo | Ruta | Qué hace |
 |---|---|---|
-| **Market Radar L0–L5** | `#/radar` | Compras abiertas (`P`) de los últimos 14 días, clasificadas por reglas publicadas: cluster primario, cluster de 2 insiders, precio idéntico marcado y compra individual grande. Hora de aceptación de EDGAR en hora de Nueva York; los filings *pre-market* se marcan en ámbar. Dossier por emisor (`#/company/{cik}`) y por insider. |
+| **Market Radar L0–L5** | `#/radar` | Compras abiertas (`P`) de los últimos 14 días, clasificadas por reglas publicadas: cluster primario, cluster de 2 insiders, precio idéntico marcado y compra individual grande. Hora de aceptación de EDGAR en hora de Nueva York; los filings *pre-market* se marcan en ámbar. Dossier por emisor (`#/company/{cik}`, con gráfico de precio de TradingView opcional, cargado sólo a pedido) y por insider. |
 | **Embudo auditable** | `#/funnel` | De las filas `P` crudas (L0) a las compras limpias (L5), con el conteo y el motivo de exclusión de cada nivel. Nada se borra: el ruido queda visible y con la evidencia literal del filing. |
 | **Estudio 2016–2022** | `#/research` | Los resultados del estudio pre-registrado, copiados literalmente del reporte congelado, con el simulador de Shumway. |
 | **Argentina HFIAA 2026** | `#/argentina` | 19 emisores argentinos listados en EE. UU. Desde marzo de 2026, la regla HFIAA obliga a los insiders de *foreign private issuers* a presentar Form 4. Todo Form 4, con filtrado mínimo: 10b5-1, 4/A, C-level o pre-market son etiquetas, nunca filtros. |
-| **Superinvestors** | `#/superinvestors` | 50 gestores curados con 13F-HR (5 LatAm/EM): posiciones de los dos últimos trimestres, acciones Q-o-Q (NEW / ADD / HOLD / REDUCE / SOLD_OUT) y el **cruce 13F × Form 4** con el Radar activo. |
+| **Superinvestors** | `#/superinvestors` | 50 gestores curados con 13F-HR (5 LatAm/EM): posiciones de los dos últimos trimestres, acciones Q-o-Q (NEW / ADD / HOLD / REDUCE / SOLD_OUT) el **cruce 13F × Form 4** con el Radar activo y, por gestor, un donut de composición (Top 8 + Resto) con la rotación del trimestre. |
 
 ## Arquitectura (USD 0 / mes)
 
@@ -91,8 +91,13 @@ verifica que reproduce al centésimo los valores publicados.
   - Lotes de OpenFIGI que fallan, resueltos por bisección.
 
   Cada caso deja un evento visible en la UI o en el JSON.
-- **Seguridad:** todo texto de EDGAR se escapa contra XSS; los enlaces externos sólo apuntan a
-  `www.sec.gov` / `data.sec.gov`; cero secrets en el repo; los headers `nosniff`, `no-referrer` y `DENY` se configuran en Vercel.
+- **Seguridad:**
+  - Todo texto de EDGAR se escapa contra XSS.
+  - Los enlaces a datos apuntan sólo a `www.sec.gov` / `data.sec.gov`.
+  - La única pieza de terceros es el gráfico de precio del dossier: el widget oficial de
+    TradingView (`s3.tradingview.com`), aislado en `web/tradingview.js`. Se carga sólo si el
+    visitante lo abre, recibe un ticker validado con regex estricta y no forma parte de los datos auditados.
+  - Cero secrets en el repo; los headers `nosniff`, `no-referrer` y `DENY` se configuran en Vercel.
 
 ## Quickstart
 
@@ -136,7 +141,7 @@ src/insider_intel/
   live/         sync incremental, reglas, Argentina, 13F, export, alertas, feed
   api/          FastAPI de sólo lectura + research_2016_2022.json
   frozen_guard.py  verificación SHA-256 de la línea base
-web/            SPA (index.html, app.js, shumway.js, styles.css, og-card.png)
+web/            SPA (index.html, app.js, charts.js, shumway.js, tradingview.js, styles.css, og-card.png)
 tests/          suite offline con socket guard
 docs/           protocolo pre-registrado, enmiendas, auditorías y reportes
 tools/          fuente HTML de la tarjeta Open Graph

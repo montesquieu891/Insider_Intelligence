@@ -132,7 +132,11 @@ def test_export_index_static_marker_assets_and_vercel(exported: dict[str, Any]) 
     assert export_static.STATIC_MODE_META in html
     assert '<script type="module" src="static/app.js">' in html
     assert 'href="static/styles.css"' in html and '"/static/' not in html
-    for name in ("app.js", "styles.css"):
+    # every ES module the SPA imports ships next to app.js (charts.js, tradingview.js, shumway.js)
+    imported = set(re.findall(r'^import [^;]+ from "\./([\w-]+\.js)";', (
+        DEFAULT_WEB_DIR / "app.js").read_text(encoding="utf-8"), flags=re.M))
+    assert {"charts.js", "tradingview.js", "shumway.js"} <= imported
+    for name in ("app.js", "styles.css", *sorted(imported)):
         assert (out / "static" / name).read_bytes() == (DEFAULT_WEB_DIR / name).read_bytes()
     src = (DEFAULT_WEB_DIR / "index.html").read_text(encoding="utf-8")
     assert "insider-data-mode" not in src and 'src="/static/app.js"' in src  # FastAPI shell
@@ -143,6 +147,11 @@ def test_export_index_static_marker_assets_and_vercel(exported: dict[str, Any]) 
     headers = {r["source"]: {h["key"]: h["value"] for h in r["headers"]} for r in v["headers"]}
     assert headers["/(.*)"]["X-Content-Type-Options"] == "nosniff"
     assert headers["/(.*)"]["Referrer-Policy"] == "no-referrer"
+    assert headers["/(.*)"]["X-Frame-Options"] == "DENY"  # the TradingView iframe is ours to embed
+    # No CSP is configured (the opt-in TradingView embed needs no header change); if one is
+    # added it must allow exactly the official widget hosts.
+    for h in headers.values():
+        assert "Content-Security-Policy" not in h
     for src_ in ("/", "/index.html", "/data/(.*)"):
         assert headers[src_]["Cache-Control"] == "no-cache, must-revalidate"
     assert "max-age=300" in headers["/static/(.*)"]["Cache-Control"]

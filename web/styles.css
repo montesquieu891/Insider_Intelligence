@@ -54,6 +54,8 @@
   --bar: #6f7a86;
   --skeleton: rgba(255, 255, 255, 0.06);
   --kbd-bg: rgba(255, 255, 255, 0.06);
+  --pf-1: #6f9fdc; --pf-2: #cc8044; --pf-3: #3fb0a0; --pf-4: #b8951f;
+  --pf-5: #d97aa6; --pf-6: #6cae5c; --pf-7: #9a8ae6; --pf-8: #e06b6b; --pf-0: #5b6067;
 }
 
 [data-theme="light"] {
@@ -78,6 +80,8 @@
   --bar: #8b8a84;
   --skeleton: rgba(22, 22, 20, 0.07);
   --kbd-bg: rgba(22, 22, 20, 0.05);
+  --pf-1: #2f6fbf; --pf-2: #c0602a; --pf-3: #00907c; --pf-4: #a77d00;
+  --pf-5: #c4508a; --pf-6: #3f8a2e; --pf-7: #6a55c8; --pf-8: #c94a4a; --pf-0: #a3a097;
 }
 
 /* ------------------------------------------------------------------ base */
@@ -660,6 +664,67 @@ a.buyer__name:hover { color: var(--accent); }
   .rgrid { grid-template-columns: 1fr; gap: var(--s6); }
   .fig--side { padding: var(--s5) 0 0; border-left: 0; border-top: 1px solid var(--line); }
 }
+
+/* ------------------------------------------------------------------ dossier: TradingView (opt-in)
+ * The iframe only exists while the panel is open; 420px tall on desktop, 320px on mobile. */
+.tv .section__head { align-items: center; }
+.tv__panel { margin-top: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--bg); }
+.tv__frame { height: 420px; }
+.tv__frame .tradingview-widget-container, .tv__frame .tradingview-widget-container__widget { width: 100%; height: 100%; }
+.tv__frame iframe { display: block; border: 0; }
+.tv__note { padding-top: var(--s2); }
+.tv__note a { white-space: nowrap; }
+
+/* ------------------------------------------------------------------ manager: portfolio composition
+ * Donut (top 8 + Resto) with a centre readout, legend and the quarter activity bar. Colour =
+ * identity of a position in this block only; values and labels stay in text inks. */
+.pf { padding: var(--s5) 0 var(--s4); border-bottom: 1px solid var(--line); }
+.pf__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px var(--s4); padding-bottom: var(--s4); }
+.pf__body { display: grid; grid-template-columns: 220px minmax(0, 1fr); grid-template-areas: "donut legend" "rot rot"; gap: var(--s5) var(--s7); align-items: center; }
+.pf__donut { grid-area: donut; position: relative; width: 220px; aspect-ratio: 1; }
+.pf__donut svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pf__seg { cursor: pointer; transition: opacity 0.12s; outline: none; }
+.pf__seg:focus-visible { stroke: var(--ink); stroke-width: 2px; }
+.pf.has-active .pf__seg:not(.is-active) { opacity: 0.28; }
+.pf__center { position: absolute; inset: 22%; display: grid; place-content: center; justify-items: center; gap: 3px; text-align: center; pointer-events: none; }
+.pf__big { font: 600 1.35rem/1.05 var(--font-mono); letter-spacing: -0.02em; color: var(--ink); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf__big--t { font-size: 1.15rem; }
+.pf__lbl { font: 500 var(--fs-label)/1.2 var(--font-sans); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--muted); }
+.pf__sub { font: 500 0.8rem/1.2 var(--font-mono); color: var(--ink-2); }
+.pf-c0 { fill: var(--pf-0); background: var(--pf-0); }
+.pf-c1 { fill: var(--pf-1); background: var(--pf-1); } .pf-c2 { fill: var(--pf-2); background: var(--pf-2); }
+.pf-c3 { fill: var(--pf-3); background: var(--pf-3); } .pf-c4 { fill: var(--pf-4); background: var(--pf-4); }
+.pf-c5 { fill: var(--pf-5); background: var(--pf-5); } .pf-c6 { fill: var(--pf-6); background: var(--pf-6); }
+.pf-c7 { fill: var(--pf-7); background: var(--pf-7); } .pf-c8 { fill: var(--pf-8); background: var(--pf-8); }
+.pf__legend { grid-area: legend; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--rows, 5), auto); grid-auto-flow: column; gap: 2px var(--s5); align-self: center; max-width: 920px; }
+.pf__item { display: grid; grid-template-columns: 10px minmax(44px, auto) minmax(0, 1fr) auto 64px; gap: 8px; align-items: center; width: 100%; padding: 5px 6px; border: 0; border-radius: 3px; background: transparent; color: var(--ink-2); cursor: pointer; text-align: left; font: 400 var(--fs-sm)/1.25 var(--font-sans); }
+.pf__item:disabled { cursor: default; color: var(--muted); }
+.pf__item .sw { width: 10px; height: 10px; }
+.pf__item b { color: var(--ink); font-weight: 600; }
+.pf__item .num { text-align: right; color: var(--ink); }
+.pf__item .pf__usd { color: var(--muted); }
+.pf__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.pf__item:not(:disabled):hover, .pf__item.is-active { background: var(--hover); }
+.pf__item.is-active { box-shadow: inset 2px 0 0 var(--ink-2); }
+.pf__item:disabled.is-active { box-shadow: none; }
+.pf__rot { grid-area: rot; display: grid; gap: var(--s2); }
+.pf__rothead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px var(--s4); font-size: var(--fs-xs); }
+.rotbar { display: flex; gap: 2px; height: 10px; }
+.rotbar__seg { flex: 0 1 0; min-width: 2px; border-radius: 1px; }
+.rot-NEW { background: var(--clean); }
+.rot-ADD { background: var(--clean); opacity: 0.5; }
+.rot-HOLD { background: var(--bar); opacity: 0.6; }
+.rot-REDUCE { background: var(--ink-2); opacity: 0.55; }
+.rot-unknown { background: var(--line-strong); }
+.rotlegend { display: flex; flex-wrap: wrap; gap: 6px var(--s5); font-size: var(--fs-sm); color: var(--ink-2); }
+.rotlegend li { display: inline-flex; align-items: center; gap: 6px; }
+.rotlegend .sw { width: 10px; height: 10px; }
+.rotlegend b { font-weight: 600; font-size: 0.78rem; color: var(--ink); }
+.rotlegend__sold { margin-left: auto; }
+.si-hold tbody tr.is-hl td { background: var(--accent-soft); }
+.si-hold tbody tr.is-flash td { animation: pf-flash 1.4s ease-out; }
+@keyframes pf-flash { from { background: var(--accent-soft); box-shadow: inset 0 1px 0 var(--accent), inset 0 -1px 0 var(--accent); } to { background: transparent; } }
+
 @media (max-width: 960px) {
   :root { --gutter: 20px; }
   .hide-md { display: none; }
@@ -669,6 +734,9 @@ a.buyer__name:hover { color: var(--accent); }
   .si-cross .buyer__name { white-space: normal; }
   .split { grid-template-columns: 1fr; gap: var(--s5); }
   .shumway__body { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+  .pf__body { grid-template-columns: 200px minmax(0, 1fr); gap: var(--s5); }
+  .pf__donut { width: 200px; }
+  .pf__legend { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-flow: row; }
   .cluster { grid-template-columns: 1fr; gap: var(--s3); }
   .fstep { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
   .fstep__track { grid-column: 1 / -1; grid-row: 2; height: 12px; }
@@ -684,6 +752,11 @@ a.buyer__name:hover { color: var(--accent); }
   .rtable td, .rtable th { padding-inline: 6px; }
 }
 @media (max-width: 720px) {
+  .tv__frame { height: 320px; }
+  .pf__body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "donut" "legend" "rot"; }
+  .pf__donut { width: min(220px, 70vw); justify-self: center; }
+  .pf__item { grid-template-columns: 10px minmax(40px, auto) minmax(0, 1fr) auto 58px; gap: 6px; padding: 5px 2px; }
+  .rotlegend__sold { margin-left: 0; }
   .shumway__head .seg, .shumway__head .seg__group { width: 100%; }
   .shumway__head .seg button { flex: 1; padding: 0 4px; font-size: 0.7rem; }
   :root { --gutter: 16px; }
