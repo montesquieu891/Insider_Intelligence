@@ -19,6 +19,12 @@ Output (``dist/`` is git-ignored and rebuilt from scratch on every run):
                                never from data/processed/)
     data/argentina.json        == GET /api/argentina (Argentina watchlist; ``no_data`` payload if
                                live/argentina.py has not run yet)
+    data/superinvestors.json   == GET /api/superinvestors (curated 13F-HR managers, consensus and
+                               the 13F x Form 4 cross with this sync; ``no_data`` before the
+                               first live/superinvestors.py run)
+    data/managers/{cik}.json   == GET /api/superinvestors/{cik}, one per manager with 13F data
+    feed.xml                   == GET /feed.xml (Atom 1.0: primary clusters + recent 13F-HR;
+                               links to ``PUBLIC_APP_URL`` if set, else to www.sec.gov)
     data/manifest.json         export metadata + the CIK lists (the SPA checks them first, so an
                                unknown CIK shows the empty state without a 404 in the console)
     vercel.json                cache + basic security headers
@@ -55,13 +61,17 @@ from insider_intel.api.app import (
     _sorted,
     argentina_payload,
     company_payload,
+    feed_xml,
     funnel_payload,
     health_payload,
     insider_payload,
+    manager13f_payload,
     research_payload,
+    superinvestors_payload,
 )
 from insider_intel.edgar.client import PROJECT_ROOT
-from insider_intel.live import LIVE_ROOT
+from insider_intel.live import LIVE_ROOT, superinvestors
+from insider_intel.live.feed import FeedConfigError, app_url_from_env
 from insider_intel.live.sync import SERVING_DIRNAME
 
 log = logging.getLogger(__name__)
@@ -93,6 +103,9 @@ VERCEL_CONFIG: dict[str, Any] = {
         {"source": "/", "headers": [{"key": "Cache-Control", "value": NO_CACHE}]},
         {"source": "/index.html", "headers": [{"key": "Cache-Control", "value": NO_CACHE}]},
         {"source": "/data/(.*)", "headers": [{"key": "Cache-Control", "value": NO_CACHE}]},
+        {"source": "/feed.xml", "headers": [
+            {"key": "Content-Type", "value": "application/atom+xml; charset=utf-8"},
+            {"key": "Cache-Control", "value": NO_CACHE}]},
         # Unbundled ES modules: short cache, then revalidate (a deploy is never half-cached
         # for more than a few minutes).
         {"source": "/static/(.*)", "headers": [
@@ -116,6 +129,9 @@ class ExportReport:
     n_singles: int
     research_bytes: int
     argentina_transactions: int = 0
+    superinvestors_managers: int = 0
+    superinvestors_crosses: int = 0
+    feed_entries: int = 0
 
     @property
     def total_mb(self) -> float:
@@ -178,7 +194,7 @@ def _check_out_dir(out_dir: Path, inputs: Sequence[Path], project_root: Path) ->
 
 
 def export(serving_dir: Path, web_dir: Path, out_dir: Path,
-           now: datetime | None = None) -> ExportReport:
+           now: datetime | None = None, app_url: str | None = None) -> ExportReport:
     serving_dir, web_dir, out_dir = Path(serving_dir), Path(web_dir), Path(out_dir)
     now = now or datetime.now(UTC)
     if not (web_dir / "index.html").is_file():
@@ -219,6 +235,13 @@ def export(serving_dir: Path, web_dir: Path, out_dir: Path,
     _write(data / "research.json", dumps(research))
     ar = argentina_payload(serving_dir, t)
     _write(data / "argentina.json", dumps(ar))
+    si = superinvestors_payload(serving_dir, t)
+    _write(data / "superinvestors.json", dumps(si))
+    mgr_ciks = superinvestors.manager_ciks(serving_dir)
+    for cik in mgr_ciks:
+        _write(data / "managers" / f"{cik}.json", dumps(manager13f_payload(serving_dir, cik, t)))
+    atom = feed_xml(serving_dir, t, app_url)
+    _write(tmp / "feed.xml", atom)
 
     issuer_ciks = sorted(c for c in t["issuers"]["issuer_cik"].drop_nulls().to_list()
                          if CIK_RE.match(c))
@@ -232,14 +255,20 @@ def export(serving_dir: Path, web_dir: Path, out_dir: Path,
         "mode": "static", "schema_version": SCHEMA_VERSION,
         "exported_at_utc": now.isoformat(), "last_sync_utc": meta["synced_at_utc"],
         "window": meta["window"], "stale_after_hours": STALE_AFTER_HOURS,
-        "issuer_ciks": issuer_ciks, "owner_ciks": owner_ciks,
+        "issuer_ciks": issuer_ciks, "owner_ciks": owner_ciks, "manager_ciks": mgr_ciks,
         "datasets": {"research": {
             "file": "research.json", "schema_version": research["schema_version"],
             "source_report": research["study"]["source_report"]},
             "argentina": {"file": "argentina.json", "schema_version": ar["schema_version"],
                           "status": ar["status"], "generated_at_utc": ar["generated_at_utc"],
                           "window_days": ar["window_days"],
-                          "n_transactions": len(ar["transactions"])}},
+                          "n_transactions": len(ar["transactions"])},
+            "superinvestors": {"file": "superinvestors.json",
+                               "schema_version": si["schema_version"], "status": si["status"],
+                               "generated_at_utc": si["generated_at_utc"],
+                               "latest_period": si["latest_period"],
+                               "n_managers": len(mgr_ciks), "n_crosses": si["n_crosses"]},
+            "feed": {"file": "feed.xml", "format": "atom", "app_url": app_url}},
     }))
     _write(tmp / "vercel.json", json.dumps(VERCEL_CONFIG, indent=2) + "\n")
 
@@ -262,7 +291,10 @@ def export(serving_dir: Path, web_dir: Path, out_dir: Path,
                         n_companies=len(issuer_ciks), n_insiders=len(owner_ciks),
                         n_clusters=clusters.height, n_singles=singles.height,
                         research_bytes=(out_dir / "data" / "research.json").stat().st_size,
-                        argentina_transactions=len(ar["transactions"]))
+                        argentina_transactions=len(ar["transactions"]),
+                        superinvestors_managers=len(mgr_ciks),
+                        superinvestors_crosses=si["n_crosses"],
+                        feed_entries=atom.count("<entry>"))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -278,14 +310,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s")
     try:
-        r = export(args.serving_dir, args.web_dir, args.out_dir)
-    except ExportError as exc:
+        r = export(args.serving_dir, args.web_dir, args.out_dir, app_url=app_url_from_env())
+    except (ExportError, FeedConfigError) as exc:
         log.error("%s", exc)
         return 2
     print(f"static export -> {r.out_dir}: {r.n_files} files, {r.total_mb:.2f} MB "
           f"({r.n_companies} companies, {r.n_insiders} insiders, {r.n_clusters} clusters, "
           f"{r.n_singles} single buys, research study {r.research_bytes / 1000:.1f} kB, "
-          f"{r.argentina_transactions} Argentina rows)")
+          f"{r.argentina_transactions} Argentina rows, {r.superinvestors_managers} 13F managers, "
+          f"{r.superinvestors_crosses} 13F x Form 4 crosses, feed {r.feed_entries} entries)")
     return 0
 
 

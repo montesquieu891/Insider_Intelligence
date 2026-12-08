@@ -9,6 +9,7 @@
   <meta name="color-scheme" content="dark light">
   <title>Insider Intelligence — Radar de compras de insiders (SEC Form 4)</title>
   <link rel="stylesheet" href="/static/styles.css">
+  <link rel="alternate" type="application/atom+xml" title="Insider Intelligence — clusters primarios y 13F" href="feed.xml">
   <script>
     // Apply the saved theme before first paint (no flash). Dark is the default.
     try {
@@ -32,6 +33,7 @@
         <a href="#/funnel" data-nav="funnel">Embudo<span class="nav__long"> y método</span></a>
         <a href="#/research" data-nav="research">Estudio<span class="nav__long"> 2016–2022</span></a>
         <a href="#/argentina" data-nav="argentina">Argentina</a>
+        <a href="#/superinvestors" data-nav="superinvestors" aria-label="Superinvestors"><span class="nav__full">Superinvestors</span><span class="nav__short" aria-hidden="true">13F</span></a>
       </nav>
       <button class="icon-btn" type="button" id="theme-toggle" aria-label="Cambiar a tema claro" title="Cambiar tema">
         <span aria-hidden="true">◐</span>
@@ -48,9 +50,10 @@
     <div class="wrap">
       <p>
         Datos públicos de <a href="https://www.sec.gov/edgar/search/" rel="noopener noreferrer" target="_blank">SEC EDGAR</a>
-        (Form 4 / 4/A); cada fila enlaza a su filing oficial. Niveles por reglas determinísticas publicadas, sin scores
+        (Form 4 / 4/A y 13F-HR); cada fila enlaza a su filing oficial. Niveles por reglas determinísticas publicadas, sin scores
         ni precios de mercado: los montos son los declarados en cada Form 4.
         <strong>No es una recomendación de inversión ni una promesa de rendimiento futuro.</strong>
+        <a class="feed" href="feed.xml" type="application/atom+xml">Feed RSS / Atom</a>
       </p>
     </div>
   </footer>

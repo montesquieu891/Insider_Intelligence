@@ -25,7 +25,7 @@ from insider_intel.api.app import DEFAULT_WEB_DIR, create_app
 from insider_intel.edgar.client import PROJECT_ROOT, RateLimiter, SecClient
 from insider_intel.lakehouse.offline import no_network_guard
 from insider_intel.live import argentina as ar
-from insider_intel.live import export_static
+from insider_intel.live import export_static, superinvestors
 from insider_intel.live import sync as live_sync
 from test_live_t5 import synced  # noqa: F401  (module-scoped offline Radar sync fixture)
 
@@ -443,11 +443,14 @@ def test_sync_main_runs_argentina_last(monkeypatch: pytest.MonkeyPatch) -> None:
         return {**ar.no_data_payload(), "failures": [], "duration_seconds": 0.0}
 
     monkeypatch.setattr(ar, "run", fake_ar)
-    assert live_sync.main(["--days", "3"]) == 0
+    # The 13F step (live/superinvestors.py) runs after Argentina; tested in test_live_13f.py.
+    monkeypatch.setattr(superinvestors, "run", lambda **kw: calls.append("13f") or {
+        **superinvestors.no_data_payload(), "duration_seconds": 0.0})
+    assert live_sync.main(["--days", "3", "--no-superinvestors"]) == 0
     assert calls == ["sync", "argentina:270"]
     calls.clear()
-    assert live_sync.main(["--days", "3", "--ar-days", "0"]) == 0
-    assert calls == ["sync"]
+    assert live_sync.main(["--days", "3", "--ar-days", "0"]) == 0  # 13F step still runs
+    assert calls == ["sync", "13f"]
 
     def boom(**kw: Any) -> dict[str, Any]:
         raise RuntimeError("EDGAR down")

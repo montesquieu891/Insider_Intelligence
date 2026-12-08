@@ -9,7 +9,7 @@
  * Every figure (tickers, USD, prices, counts, CIKs, ET timestamps) is mono + tabular-nums.
  *
  * Sections: tokens · base · header · page · toolbar · tables · radar · dossier · funnel ·
- * article · research · argentina · states · responsive. */
+ * article · research · argentina · superinvestors · states · responsive. */
 
 /* ------------------------------------------------------------------ tokens */
 :root {
@@ -569,6 +569,49 @@ a.buyer__name:hover { color: var(--accent); }
 .ar-facts { max-width: 90ch; }
 .ar-facts dd { min-width: 0; overflow-wrap: anywhere; }
 
+/* ------------------------------------------------------------------ superinvestors (13F-HR)
+ * Declared holdings, never a score. Sage = buying (NEW / ADD) as elsewhere; reductions and exits
+ * are ink, outlined (the Argentina sell precedent), HOLD muted. Amber stays reserved for Pre-market. */
+.nav__short { display: none; }
+.si-kpis dd small { display: block; margin: 3px 0 0; }
+.si-limit { max-width: 110ch; margin-top: var(--s3); color: var(--muted); font-size: var(--fs-xs); }
+.si-limit b { color: var(--ink-2); font-weight: 500; }
+.si-toolbar { padding-top: var(--s2); }
+.si-opt[hidden] { display: none; }
+.seg__n { margin-left: 4px; opacity: 0.7; }
+.tab__long { font-weight: 400; }
+.act { display: inline-flex; align-items: center; height: 18px; padding: 0 5px; border: 1px solid transparent; border-radius: 3px;
+  font: 600 0.72rem/1 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.act--up { color: var(--clean); }
+.act.act--up { background: var(--clean-soft); }
+.act--down { color: var(--ink); }
+.act.act--down { border-color: var(--ink-2); }
+.act--hold { color: var(--muted); }
+.act sup { font-size: 0.65rem; margin-left: 1px; }
+.tag--si { border-color: transparent; background: var(--clean-soft); color: var(--clean); }
+.si-insider { display: inline-flex; }
+.si-n { font: 500 var(--fs-sm)/1.2 var(--font-mono); color: var(--ink); }
+.si-holders { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
+.si-holders li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--fs-sm); }
+.si-holders li > a { color: var(--ink-2); }
+.si-holders li > a:hover { color: var(--accent); }
+.si-holders--detail { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 6px var(--s5); padding: var(--s2) 0; }
+.si-holders--detail li { justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.si-holders--detail li > a { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.si-top { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--fs-sm); }
+.si-top b { font-weight: 600; color: var(--ink); }
+.si-acts { display: inline-flex; gap: 8px; font-size: var(--fs-sm); }
+.si-mgr__name { color: var(--ink); font-weight: 600; }
+.si-mgr__name:hover { color: var(--accent); }
+.si-mgr .issuer__name { white-space: normal; overflow: visible; }
+.si-cross .c-funds { min-width: 260px; }
+.si-cons .c-more, .si-mgr .c-sec, .si-cross .c-sec { width: 1%; white-space: nowrap; }
+.si-hold .c-w { min-width: 110px; }
+.si-hold .c-w .minibar { margin-left: auto; width: 80px; }
+.si-empty { padding: var(--s3) 0; color: var(--muted); font-size: var(--fs-md); }
+.si-sources .cite__field { overflow-wrap: anywhere; }
+.app-footer .feed { white-space: nowrap; }
+
 /* ------------------------------------------------------------------ states */
 .empty { display: grid; justify-items: start; gap: var(--s3); padding: var(--s6) 0; color: var(--ink-2); }
 .empty h2 { font-size: 1.05rem; }
@@ -598,6 +641,10 @@ a.buyer__name:hover { color: var(--accent); }
 @media (max-width: 960px) {
   :root { --gutter: 20px; }
   .hide-md { display: none; }
+  /* five sections: short labels before the 720px layout kicks in */
+  .brand__tag, .nav__long { display: none; }
+  .si-cross .c-funds { min-width: 0; }
+  .si-cross .buyer__name { white-space: normal; }
   .split { grid-template-columns: 1fr; gap: var(--s5); }
   .cluster { grid-template-columns: 1fr; gap: var(--s3); }
   .fstep { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
@@ -612,6 +659,8 @@ a.buyer__name:hover { color: var(--accent); }
   .app-header__bar { gap: var(--s3); }
   .nav a { padding: 6px 8px; font-size: var(--fs-sm); }
   .nav__long { display: none; }
+  .nav__full { display: none; }
+  .nav__short { display: inline; }
   .nav a[aria-current="page"]::after { left: 8px; right: 8px; }
   .kpi-strip { gap: var(--s4); }
   main.view { padding-top: var(--s5); }
@@ -669,6 +718,52 @@ a.buyer__name:hover { color: var(--accent); }
   .summary.ar-kpis > div:nth-child(-n + 2) { border-bottom: 1px solid var(--line); }
   .summary.ar-kpis > div:nth-child(even) { padding-left: var(--s3); }
   .seg__long { display: none; }
+  /* superinvestors: stacked records */
+  .si-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .summary.si-kpis > div, .summary.si-kpis > div:last-child { margin-right: 0; padding-right: var(--s3); border-right: 0; }
+  .summary.si-kpis > div:nth-child(odd) { border-right: 1px solid var(--line); }
+  .summary.si-kpis > div:nth-child(-n + 2) { border-bottom: 1px solid var(--line); }
+  .summary.si-kpis > div:nth-child(even) { padding-left: var(--s3); }
+  .tab__long { display: none; }
+  .si-toolbar .si-opt { width: 100%; }
+  .si-toolbar .seg, .si-toolbar .seg__group { width: 100%; }
+  .si-toolbar .seg button { flex: 1; padding: 0 4px; font-size: 0.7rem; }
+  .si-cross tbody tr { grid-template-areas: "issuer usd" "tier tier" "buyer buyer" "funds funds" "sec sec"; }
+  .si-cross td.c-issuer { grid-area: issuer; }
+  .si-cross td.c-usd { grid-area: usd; grid-column: auto; }
+  .si-cross td.c-tier { grid-area: tier; }
+  .si-cross td.c-buyer { grid-area: buyer; }
+  .si-cross td.c-funds { grid-area: funds; min-width: 0; }
+  .si-cross td.c-sec { grid-area: sec; width: auto; }
+  .si-cons tbody tr { grid-template-areas: "issuer more" "n n" "net net" "usd usd" "ins ins"; }
+  .si-cons td.c-issuer { grid-area: issuer; }
+  .si-cons td.c-more { grid-area: more; justify-self: end; width: auto; }
+  .si-cons td.c-n { grid-area: n; }
+  .si-cons td.c-net { grid-area: net; }
+  .si-cons td.c-net .sub { display: none; }
+  .si-cons td.c-usd { grid-area: usd; }
+  .si-cons td.c-ins { grid-area: ins; }
+  .si-cons td.c-w { display: none; }
+  .si-mgr tbody tr { grid-template-areas: "mgr sec" "usd usd" "n n" "top top" "date date"; }
+  .si-mgr td.c-mgr { grid-area: mgr; }
+  .si-mgr td.c-sec { grid-area: sec; justify-self: end; width: auto; }
+  .si-mgr td.c-usd { grid-area: usd; }
+  .si-mgr td.c-n { grid-area: n; }
+  .si-mgr td.c-top { grid-area: top; }
+  .si-mgr td.c-top .si-top { justify-content: flex-end; }
+  .si-mgr td.c-date { grid-area: date; }
+  .si-mgr td.c-date .sub { display: none; }
+  .si-hold tbody tr { grid-template-areas: "issuer chg" "w w" "usd usd" "sh sh" "ins ins"; }
+  .si-hold td.c-issuer { grid-area: issuer; }
+  .si-hold td.c-chg { grid-area: chg; grid-column: auto; justify-self: end; }
+  .si-hold td.c-chg::before { display: none; }
+  .si-hold td.c-w { grid-area: w; min-width: 0; }
+  .si-hold td.c-w .minibar { display: none; }
+  .si-hold td.c-usd { grid-area: usd; }
+  .si-hold td.c-sh { grid-area: sh; }
+  .si-hold td.c-sh .sub { display: none; }
+  .si-hold td.c-ins { grid-area: ins; }
+  .si-dossier td .sub { display: none; }
   .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 6px var(--s3); }
   .chips::-webkit-scrollbar { display: none; }
   .chips__group { flex-wrap: nowrap; }

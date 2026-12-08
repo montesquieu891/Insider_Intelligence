@@ -5,7 +5,10 @@
 #   VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID (optional: without them dist/ is uploaded as an
 #     artifact instead of deployed)
 #   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, ALERT_WEBHOOK_URL (optional alert channels)
-# Variables: PUBLIC_APP_URL (optional, e.g. https://insider-intel.vercel.app)
+#   OPENFIGI_API_KEY (optional: CUSIP -> ticker mapping of the 13F step at 100 jobs/request
+#     instead of the 10 of the free tier; never required)
+# Variables: PUBLIC_APP_URL (optional, e.g. https://insider-intel.vercel.app; also used by the
+#   links of dist/feed.xml)
 name: live-sync-deploy
 
 on:
@@ -42,7 +45,9 @@ jobs:
     timeout-minutes: 45
     env:
       PYTHONUNBUFFERED: "1"
-      CACHE_PREFIX: live-data-v1-
+      # v2: the cached paths now include data/live/13f/ (curated 13F-HR step); actions/cache
+      # keys a cache by its path list, so v1 entries could not be restored anyway.
+      CACHE_PREFIX: live-data-v2-
     steps:
       - uses: actions/checkout@v4
 
@@ -86,6 +91,7 @@ jobs:
             data/live/indexes
             data/live/submissions
             data/live/state
+            data/live/13f
           key: ${{ env.CACHE_PREFIX }}${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             ${{ env.CACHE_PREFIX }}
@@ -99,6 +105,8 @@ jobs:
           # read again; keep the cache from growing without bound. Submissions and state stay.
           # The Argentina watchlist (live/argentina.py, 19 CIKs, AR_DAYS window) keeps its own
           # filings under data/live/raw/argentina/ with a long retention.
+          # data/live/13f/ (curated 13F-HR filings, submissions, cusip_map.json) is quarterly and
+          # light: it is never pruned (it lives outside raw/ and indexes/ on purpose).
           KEEP=$(( DAYS + 31 ))
           AR_KEEP=$(( AR_DAYS + 31 ))
           for d in data/live/raw data/live/indexes; do
@@ -107,15 +115,22 @@ jobs:
           [ -d data/live/raw/argentina ] && find data/live/raw/argentina -type f -mtime "+${AR_KEEP}" -delete || true
           du -sh data/live 2>/dev/null || echo "cold start: empty cache"
 
-      # Last step of live.sync: the Argentina watchlist (19 submissions JSON + only the new
-      # Form 4s; serving/argentina.json), independent of the Radar tables.
-      - name: Sync EDGAR Form 4 (incremental) + Argentina watchlist
+      # Last steps of live.sync: the Argentina watchlist (19 submissions JSON + only the new
+      # Form 4s; serving/argentina.json) and the curated Superinvestors 13F-HR step
+      # (serving/superinvestors.json + serving/managers/), both independent of the Radar tables.
+      # 13F filings change four times a year: manager submissions are re-read only when the
+      # cached copy is older than 24 h and OpenFIGI gets at most 150 requests per run (the
+      # persistent data/live/13f/cusip_map.json fills up over the first runs).
+      - name: Sync EDGAR Form 4 (incremental) + Argentina watchlist + Superinvestors 13F
         env:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          OPENFIGI_API_KEY: ${{ secrets.OPENFIGI_API_KEY }}
           DAYS: ${{ steps.inputs.outputs.days }}
-        run: python -m insider_intel.live.sync --days "${DAYS}" --intraday --workers 4 --rate 6 --ar-days 270
+        run: python -m insider_intel.live.sync --days "${DAYS}" --intraday --workers 4 --rate 6 --ar-days 270 --si-submissions-max-age-hours 24 --si-figi-max-requests 150
 
-      - name: Export static site
+      - name: Export static site (+ dist/feed.xml)
+        env:
+          PUBLIC_APP_URL: ${{ vars.PUBLIC_APP_URL }}
         run: python -m insider_intel.live.export_static --serving-dir data/live/serving --web-dir web --out-dir dist
 
       - name: Detect Vercel credentials
@@ -168,4 +183,5 @@ jobs:
             data/live/indexes
             data/live/submissions
             data/live/state
+            data/live/13f
           key: ${{ env.CACHE_PREFIX }}${{ github.run_id }}-${{ github.run_attempt }}

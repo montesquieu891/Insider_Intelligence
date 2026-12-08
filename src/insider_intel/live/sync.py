@@ -3,7 +3,8 @@
 Usage:
     python -m insider_intel.live.sync --days 10 [--intraday] [--limit N] [--workers 4]
         [--rate 6] [--end-date YYYY-MM-DD] [--index-kind master|form]
-        [--submissions-max-age-days 30] [--ar-days 270]
+        [--submissions-max-age-days 30] [--ar-days 270] [--no-superinvestors]
+        [--si-figi-max-requests 150] [--si-submissions-max-age-hours 24]
 
 Pipeline (100 % resumable: every SEC resource is cached as-filed under ``data/live/``):
 
@@ -31,6 +32,11 @@ Pipeline (100 % resumable: every SEC resource is cached as-filed under ``data/li
    (``live/argentina.py`` -> ``serving/argentina.json``, ``--ar-days`` window, ``0`` skips it).
    It never changes the Radar tables; if it fails the Radar sync still succeeds (the previous
    ``argentina.json`` stays) and the error is logged.
+8. Then the curated Superinvestors 13F-HR step (``live/superinvestors.py`` ->
+   ``serving/superinvestors.json`` + ``serving/managers/``; ``--no-superinvestors`` skips it).
+   13F filings change four times a year: manager submissions are refreshed only when older than
+   ``--si-submissions-max-age-hours`` and OpenFIGI gets at most ``--si-figi-max-requests`` per
+   run, so scheduled syncs stay short. Same failure isolation as the Argentina step.
 
 Isolation: outputs only under ``--live-root`` (default ``data/live/``), checked to be disjoint
 from ``data/raw``, ``data/processed`` and ``data/golden``. No market prices are read.
@@ -889,6 +895,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--ar-days", type=int, default=270,
                    help="window of the Argentina watchlist step (live/argentina.py) in days; "
                         "0 skips it (default %(default)s)")
+    p.add_argument("--no-superinvestors", action="store_true",
+                   help="skip the curated 13F-HR step (live/superinvestors.py)")
+    p.add_argument("--si-figi-max-requests", type=int, default=150,
+                   help="OpenFIGI requests per run of the 13F step (default %(default)s)")
+    p.add_argument("--si-submissions-max-age-hours", type=float, default=24.0,
+                   help="refresh 13F manager submissions older than this (default %(default)s)")
     return p
 
 
@@ -915,6 +927,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             log.info("%s", argentina.summary_line(ar))
         except Exception:  # the Radar sync above already succeeded and is never rolled back
             log.exception("argentina watchlist step failed; previous argentina.json kept")
+    if not args.no_superinvestors:
+        from insider_intel.live import superinvestors
+        try:
+            si = superinvestors.run(live_root=args.live_root, rate=args.rate,
+                                    workers=args.workers,
+                                    submissions_max_age_hours=args.si_submissions_max_age_hours,
+                                    figi_max_requests=args.si_figi_max_requests,
+                                    use_figi=args.si_figi_max_requests > 0)
+            log.info("%s", superinvestors.summary_line(si))
+        except Exception:  # same isolation: the Radar sync is never rolled back
+            log.exception("superinvestors step failed; previous superinvestors.json kept")
     return 0
 
 

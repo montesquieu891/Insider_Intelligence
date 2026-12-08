@@ -4,6 +4,8 @@
 // elsewhere (set <meta name="api-base">). Every value comes from SEC EDGAR via the API: no
 // market prices, no scores. All interpolated text is HTML-escaped by the `html` tag below and
 // only https://www.sec.gov / https://data.sec.gov links are rendered as external hrefs.
+// Superinvestors (13F-HR) views read GET /api/superinvestors[/{cik}] (== data/superinvestors.json,
+// data/managers/{cik}.json): declared holdings and published Q-o-Q rules, never a score.
 
 const API_BASE = (document.querySelector('meta[name="api-base"]')?.content || "").replace(/\/$/, "");
 const root = document.documentElement;
@@ -153,6 +155,8 @@ const apiSource = {
   insider: (cik) => api(`/api/insiders/${cik}`),
   research: () => api("/api/research"),
   argentina: () => api("/api/argentina"),
+  superinvestors: () => api("/api/superinvestors"),
+  manager13f: (cik) => api(`/api/superinvestors/${cik}`),
 };
 
 // ---- static source: same semantics as api/app.py (_cluster_filters, _search, _days, _sorted)
@@ -175,7 +179,7 @@ function staticJson(name, fresh = false) {
 let manifestSets = null;
 async function manifest() {
   const m = await staticJson("manifest.json");
-  manifestSets ||= { issuers: new Set(m.issuer_ciks), owners: new Set(m.owner_ciks) };
+  manifestSets ||= { issuers: new Set(m.issuer_ciks), owners: new Set(m.owner_ciks), managers: new Set(m.manager_ciks || []) };
   return { ...m, ...manifestSets };
 }
 const isTrue = (v) => v === true || v === "true";
@@ -187,7 +191,7 @@ function matchesQuery(x, q) { // api/app.py::_search
   return has(x.ticker) || has(x.issuer_name) || has(x.edgar_name) || x.issuer_cik === zfill10(needle);
 }
 const dayMs = (d) => Date.parse(`${d}T00:00:00Z`);
-function filterClusters(items, p, windowEnd) { // api/app.py::_cluster_filters (+ _days)
+function filterClusters(items, p, windowEnd, siKeys = null) { // api/app.py::_cluster_filters (+ _days)
   const min = isNil(p.min_usd) ? null : Number(p.min_usd);
   const since = isNil(p.days) ? null : dayMs(windowEnd) - Number(p.days) * 864e5;
   return items.filter((x) =>
@@ -195,6 +199,7 @@ function filterClusters(items, p, windowEnd) { // api/app.py::_cluster_filters (
     && (!isTrue(p.c_level_only) || x.has_c_level === true)
     && (!isTrue(p.exclude_fpi) || x.is_fpi !== true) // unknown FPI status is kept, never guessed
     && (since === null || (!!x.trigger_acceptance_date_et && dayMs(x.trigger_acceptance_date_et) > since))
+    && (!siKeys || siKeysMatch(siKeys, x)) // superinvestors_only: issuer_cik, else ticker
     && matchesQuery(x, p.q));
 }
 const SORT_VALUE = { trigger_acceptance_utc: (v) => (v ? Date.parse(v) : null) };
@@ -214,11 +219,18 @@ function pageOf(items, p) {
   return { total: items.length, limit, offset, items: items.slice(offset, offset + limit) };
 }
 async function staticRadar(file, p, tiers) {
-  const [all, h] = await Promise.all([staticJson(file), staticJson("health.json")]);
+  const [all, h, si] = await Promise.all([staticJson(file), staticJson("health.json"),
+    isTrue(p.superinvestors_only) ? staticSuper() : null]);
   const items = tiers ? all.items.filter((x) => tiers.includes(x.tier)) : all.items;
-  return pageOf(sortClusters(filterClusters(items, p, h.window.end),
+  return pageOf(sortClusters(filterClusters(items, p, h.window.end, si && siIndex(si)),
     p.sort || "trigger_acceptance_utc", p.order || "desc"), p);
 }
+// No 13F run yet == the API's no_data payload (empty consensus): the filter then keeps nothing.
+const SI_EMPTY = { status: "no_data", consensus: [], managers: [], crosses: [] };
+const staticSuper = () => staticJson("superinvestors.json").catch((e) => {
+  if (e instanceof ApiError && e.status === 503) return SI_EMPTY;
+  throw e;
+});
 const staticSource = {
   async health() {
     const [h, m] = await Promise.all([staticJson("health.json", true), manifest()]);
@@ -242,6 +254,11 @@ const staticSource = {
   },
   research: () => staticJson("research.json"),
   argentina: () => staticJson("argentina.json"),
+  superinvestors: staticSuper,
+  async manager13f(cik) {
+    if (!(await manifest()).managers.has(cik)) throw new ApiError(404, `manager ${cik} has no 13F file`);
+    return staticJson(`managers/${cik}.json`);
+  },
 };
 const source = DATA_MODE === "static" ? staticSource : apiSource;
 
@@ -381,6 +398,8 @@ const routes = [
   [/^#\/funnel$/, (m, t) => renderFunnel(m, t)],
   [/^#\/research$/, (m, t) => renderResearch(t)],
   [/^#\/argentina(?:\?(.*))?$/, (m, t) => renderArgentina(new URLSearchParams(m[1] || ""), t)],
+  [/^#\/superinvestors(?:\?(.*))?$/, (m, t) => renderSuperinvestors(new URLSearchParams(m[1] || ""), t)],
+  [/^#\/superinvestors\/(\d{1,10})(?:\?(.*))?$/, (m, t) => renderManager(cik10(m[1]), new URLSearchParams(m[2] || ""), t)],
 ];
 let navToken = 0;
 let inAppNavs = 0;
@@ -392,7 +411,7 @@ async function route() {
     const m = hash.match(re);
     if (!m) continue;
     const section = hash.startsWith("#/funnel") ? "funnel" : hash.startsWith("#/research") ? "research"
-      : hash.startsWith("#/argentina") ? "argentina" : "radar";
+      : hash.startsWith("#/argentina") ? "argentina" : hash.startsWith("#/superinvestors") ? "superinvestors" : "radar";
     document.querySelectorAll("[data-nav]").forEach((a) => {
       if (a.dataset.nav === section) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
@@ -423,7 +442,7 @@ function radarState(qs) {
   const tab = TABS.some((t) => t.id === qs.get("tab")) ? qs.get("tab") : "primary";
   const min = Number(qs.get("min") || 0);
   const sort = CLUSTER_SORTS.includes(qs.get("sort")) ? qs.get("sort") : DEFAULT_SORT;
-  return { tab, q: qs.get("q") || "", clevel: qs.get("clevel") === "1", nofpi: qs.get("nofpi") === "1",
+  return { tab, q: qs.get("q") || "", clevel: qs.get("clevel") === "1", nofpi: qs.get("nofpi") === "1", si: qs.get("si") === "1",
            min: MIN_OPTIONS.some(([v]) => v === min) ? min : 0, sort, order: qs.get("order") === "asc" ? "asc" : "desc" };
 }
 function radarHash(s) {
@@ -432,6 +451,7 @@ function radarHash(s) {
   if (s.q) qs.set("q", s.q);
   if (s.clevel) qs.set("clevel", "1");
   if (s.nofpi) qs.set("nofpi", "1");
+  if (s.si) qs.set("si", "1");
   if (s.min) qs.set("min", String(s.min));
   if (s.sort !== DEFAULT_SORT) qs.set("sort", s.sort);
   if (s.order !== "desc") qs.set("order", s.order);
@@ -439,11 +459,11 @@ function radarHash(s) {
 }
 const sortFor = (tab, s) => (tab.tier === "large_single_buy" && !SINGLE_SORTS.includes(s.sort) ? DEFAULT_SORT : s.sort);
 function radarRequest(tab, s, limit, offset) {
-  const params = { q: s.q.trim(), c_level_only: s.clevel, exclude_fpi: s.nofpi, sort: sortFor(tab, s), order: s.order, limit, offset };
+  const params = { q: s.q.trim(), c_level_only: s.clevel, exclude_fpi: s.nofpi, superinvestors_only: s.si, sort: sortFor(tab, s), order: s.order, limit, offset };
   if (tab.tier === "large_single_buy") return source.singles({ ...params, min_usd: Math.max(s.min, 100000) });
   return source.clusters({ ...params, tier: tab.tier, min_usd: s.min || undefined });
 }
-const activeFilters = (s) => Number(!!s.q.trim()) + Number(s.clevel) + Number(s.nofpi) + Number(s.min > 0);
+const activeFilters = (s) => Number(!!s.q.trim()) + Number(s.clevel) + Number(s.nofpi) + Number(s.si) + Number(s.min > 0);
 
 function radarColumns(tab) {
   const single = tab.tier === "large_single_buy";
@@ -484,6 +504,7 @@ async function renderRadar(qs, token) {
         <div class="filters__more" id="filters-more">
           <label class="switch"><input type="checkbox" name="clevel" ${s.clevel ? new Raw("checked") : ""}> Solo C-level</label>
           <label class="switch"><input type="checkbox" name="nofpi" ${s.nofpi ? new Raw("checked") : ""}> Ocultar FPIs</label>
+          <label class="switch" title="Emisores en el último 13F-HR de al menos un gestor curado (rezago de hasta 45 días)"><input type="checkbox" name="si" ${s.si ? new Raw("checked") : ""}> Solo con Superinvestors</label>
           <span class="seg"><span class="label">Mínimo</span><span class="seg__group" role="group" aria-label="Monto mínimo">
             ${MIN_OPTIONS.map(([v, l]) => html`<button type="button" data-min="${v}" aria-pressed="${v === s.min}">${l}</button>`)}
           </span></span>
@@ -522,6 +543,7 @@ async function renderRadar(qs, token) {
   let items = [];
   let total = 0;
   let reqId = 0;
+  let siData = null;
   function tableShell(body) {
     const tab = tabOf();
     const cols = radarColumns(tab);
@@ -542,14 +564,16 @@ async function renderRadar(qs, token) {
       loadCounts();
     }
     try {
-      const page = await radarRequest(tab, s, PAGE, items.length);
+      const [page, si] = await Promise.all([radarRequest(tab, s, PAGE, items.length), getSuper().catch(() => null)]);
       if (id !== reqId || stale(token)) return;
+      siData = si?.status === "ok" ? si : null;
       items = items.concat(page.items);
       total = page.total;
       panel.removeAttribute("aria-busy");
       document.getElementById("result-meta").innerHTML = html`<span class="num">${fmtInt(total)}</span> ${total === 1 ? "resultado" : "resultados"}`.s;
       if (!items.length) { panel.innerHTML = emptyRadar(tab, s).s; return; }
-      panel.innerHTML = html`${tableShell(items.map((c) => radarRow(c, tab)))}
+      const idx = siData && siIndex(siData);
+      panel.innerHTML = html`${tableShell(items.map((c) => radarRow(c, tab, siData && siTag(siData, siLookup(idx, c.issuer_cik, [c.ticker])))))}
         ${items.length < total ? html`<div class="more"><button class="btn" type="button" data-more>Cargar ${fmtInt(Math.min(PAGE, total - items.length))} más · quedan ${fmtInt(total - items.length)}</button></div>` : ""}`.s;
     } catch (e) {
       if (id !== reqId || stale(token)) return;
@@ -569,8 +593,8 @@ async function renderRadar(qs, token) {
   }
   function commit() { history.replaceState(null, "", radarHash(s)); syncActiveCount(); load(); }
   function resetFilters() {
-    Object.assign(s, { q: "", clevel: false, nofpi: false, min: 0 });
-    form.q.value = ""; form.clevel.checked = false; form.nofpi.checked = false;
+    Object.assign(s, { q: "", clevel: false, nofpi: false, si: false, min: 0 });
+    form.q.value = ""; form.clevel.checked = false; form.nofpi.checked = false; form.si.checked = false;
     form.querySelectorAll("[data-min]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.min === "0")));
     commit();
   }
@@ -584,6 +608,7 @@ async function renderRadar(qs, token) {
   form.querySelector("[data-clear-q]").addEventListener("click", () => { form.q.value = ""; s.q = ""; commit(); form.q.focus(); });
   form.clevel.addEventListener("change", () => { s.clevel = form.clevel.checked; commit(); });
   form.nofpi.addEventListener("change", () => { s.nofpi = form.nofpi.checked; commit(); });
+  form.si.addEventListener("change", () => { s.si = form.si.checked; commit(); });
   form.querySelectorAll("[data-min]").forEach((b) => b.addEventListener("click", () => {
     s.min = Number(b.dataset.min);
     form.querySelectorAll("[data-min]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
@@ -669,12 +694,12 @@ function buyerCell(c) {
   </div>`;
 }
 
-function radarRow(c, tab) {
+function radarRow(c, tab, siSignal = "") {
   const single = tab.tier === "large_single_buy";
   const identical = !single && c.all_buyers_identical_price;
   return html`<tr class="row-link" data-href="#/company/${c.issuer_cik}" tabindex="0">
     <td class="c-issuer"><div class="issuer"><div class="issuer__top">
-      <a class="ticker" href="#/company/${c.issuer_cik}">${c.ticker || "s/ticker"}</a>${issuerTags(c)}</div>
+      <a class="ticker" href="#/company/${c.issuer_cik}">${c.ticker || "s/ticker"}</a>${issuerTags(c)}${siSignal}</div>
       <span class="issuer__name" title="${c.edgar_name || c.issuer_name}">${c.edgar_name || c.issuer_name}</span></div></td>
     <td class="c-when">${whenCell(c.entry_window_label, c.trigger_acceptance_et)}</td>
     <td class="c-dates hide-md"><span class="dates num">${fmtRange(c.first_tx_date, c.last_tx_date)}</span></td>
@@ -691,7 +716,8 @@ function radarRow(c, tab) {
 async function renderCompany(cik, token) {
   view.innerHTML = skeletonPage().s;
   let d, titles;
-  try { [d, titles] = await Promise.all([source.company(cik), reasonTitles()]); }
+  let si = null;
+  try { [d, titles, si] = await Promise.all([source.company(cik), reasonTitles(), getSuper().catch(() => null)]); }
   catch (e) { if (!stale(token)) view.innerHTML = html`${backButton()}${stateBlock(e)}`.s; return; }
   if (stale(token)) return;
   const i = d.issuer;
@@ -740,7 +766,8 @@ async function renderCompany(cik, token) {
         <button class="tab" role="tab" id="tt-noise" data-ttab="noise" aria-selected="false" aria-controls="tx-panel" tabindex="-1">Ruido Filtrado <span class="tab__n">${fmtInt(d.excluded_purchases.length)}</span></button>
       </div>
       <div id="tx-panel" role="tabpanel" aria-labelledby="tt-clean"></div>
-    </section>`.s;
+    </section>
+    ${holdingsBlock(si, i)}`.s;
 
   const panel = document.getElementById("tx-panel");
   const show = (which) => {
@@ -1821,6 +1848,459 @@ async function renderArgentina(qs, token) {
     measure();
   });
   draw();
+}
+
+// ------------------------------------------------------------------ view: Superinvestors (13F-HR)
+// Curated 13F-HR collection (GET /api/superinvestors == data/superinvestors.json, per manager
+// GET /api/superinvestors/{cik} == data/managers/{cik}.json). The 13F x Form 4 cross is computed
+// server-side / at export time against the active Radar sync. No scores: counts, declared
+// values and published Q-o-Q rules only.
+const SI_TABS = [
+  { id: "cross", label: "Cruce 13F × Insiders" },
+  { id: "consensus", label: "Consenso", long: " (Grand Portfolio)" },
+  { id: "managers", label: "Gestores" },
+];
+const SI_SORTS = {
+  consensus: ["n_holders", "net_buyers", "value_usd", "max_weight_pct"],
+  managers: ["value_usd", "n_positions", "filing_date", "display_name"],
+};
+const SI_FOCUS = [["", "Todos"], ["us", "EE. UU."], ["global", "Global"], ["latam", "LatAm / EM"]];
+const SI_PAGE = 100;
+const ACT = {
+  NEW: ["NEW", "act--up", "Posición nueva: no figuraba en el 13F anterior"],
+  ADD: [null, "act--up", "Aumento de acciones > 0,5 % vs. el 13F anterior"],
+  HOLD: ["=", "act--hold", "Sin cambio relevante de acciones (±0,5 %)"],
+  REDUCE: [null, "act--down", "Reducción de acciones > 0,5 % vs. el 13F anterior"],
+  SOLD_OUT: ["SOLD OUT", "act--down", "Salida total: ya no figura en el último 13F"],
+};
+const SI_FILTERS = [["all", "Todas"], ["new", "Nuevas", "NEW"], ["add", "Aumentos", "ADD"], ["reduce", "Reducciones", "REDUCE"], ["sold", "Salidas", "SOLD_OUT"]];
+const fmtPctEs = (n, d = 1) => (isNil(n) ? "—" // small weights keep 2 decimals instead of "0,0 %"
+  : `${Number(n).toFixed(n > 0 && n < 0.1 ? 2 : d).replace(".", ",")} %`);
+const fmtSigned = (n) => (isNil(n) ? "—" : `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1).replace(".", ",")} %`);
+const normTicker = (t) => (t ? String(t).trim().toUpperCase().replace(/[/.]/g, "-") : "");
+const secForm4Url = (cik) => `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${cik10(cik)}&type=4&dateb=&owner=include&count=40`;
+
+let siCache = null;
+function getSuper(force = false) {
+  if (!siCache || force) siCache = source.superinvestors().catch((e) => { siCache = null; throw e; });
+  return siCache;
+}
+// issuer -> curated holders of Q_curr (issuer_cik first, ticker as fallback: same rule as the API)
+const siIndexMemo = new WeakMap();
+function siIndex(d) {
+  if (siIndexMemo.has(d)) return siIndexMemo.get(d);
+  const byCik = new Map(), byTicker = new Map();
+  for (const r of d.consensus || []) {
+    if (!r.n_holders) continue;
+    const add = (map, key) => {
+      if (!key) return;
+      const e = map.get(key) || { rows: [], managers: new Set() };
+      e.rows.push(r);
+      r.holders.forEach((h) => { if (h.a !== "SOLD_OUT") e.managers.add(h.m); });
+      map.set(key, e);
+    };
+    add(byCik, r.issuer_cik);
+    add(byTicker, normTicker(r.ticker));
+  }
+  const idx = { byCik, byTicker, ciks: new Set(byCik.keys()), tickers: new Set(byTicker.keys()) };
+  siIndexMemo.set(d, idx);
+  return idx;
+}
+function siLookup(idx, cik, tickers) {
+  if (!idx) return null;
+  if (cik && idx.byCik.has(cik)) return idx.byCik.get(cik);
+  for (const t of tickers || []) { const e = idx.byTicker.get(normTicker(t)); if (e) return e; }
+  return null;
+}
+const siKeysMatch = (keys, x) => keys.ciks.has(x.issuer_cik) || keys.tickers.has(normTicker(x.ticker));
+function siTag(d, e) { // discreet Radar signal: "3 fondos"
+  if (!e || !e.managers.size) return "";
+  const names = [...e.managers].map((m) => d.managers[m]?.display_name).filter(Boolean);
+  return html`<span class="tag tag--si" title="En cartera 13F de: ${names.join(" · ")} (último 13F, rezago de hasta 45 días)">${plural(e.managers.size, "fondo", "fondos")}</span>`;
+}
+function actCell(h, split = false) {
+  const a = h.a ?? h.action;
+  if (!a) return html`<span class="act act--hold" title="Sin 13F anterior para comparar">—</span>`;
+  const [label, cls, title] = ACT[a];
+  const c = h.c ?? h.shares_change_pct;
+  const text = label ?? fmtSigned(c);
+  return html`<span class="act ${cls}" title="${title}${split ? " · el cociente de acciones es entero: posible split" : ""}">${text}${split ? html`<sup aria-label="posible split">*</sup>` : ""}</span>`;
+}
+function radarBadge(r) {
+  if (!r || !r.has_l5) return "";
+  const t = r.best_tier;
+  return html`<span class="si-insider" title="Compras limpias L5 de insiders en el Radar activo${r.buyers?.length ? `: ${r.buyers.join(" · ")}` : ""}">${t ? tierLabel(t) : html`<span class="status-clean">compras L5</span>`}</span>`;
+}
+const siIssuerLink = (r, label) => (r?.has_dossier && r.issuer_cik ? html`<a class="ticker" href="#/company/${r.issuer_cik}">${label}</a>` : html`<span class="ticker">${label}</span>`);
+
+function siState(qs) {
+  const tab = SI_TABS.some((t) => t.id === qs.get("tab")) ? qs.get("tab") : "cross";
+  const sorts = SI_SORTS[tab] || [];
+  const sort = sorts.includes(qs.get("sort")) ? qs.get("sort") : sorts[0] || "";
+  const focus = SI_FOCUS.some(([k]) => k === qs.get("focus")) ? qs.get("focus") : "";
+  return { tab, q: qs.get("q") || "", sort, order: qs.get("order") === "asc" ? "asc" : "desc", ins: qs.get("ins") === "1", focus };
+}
+function siHash(s) {
+  const qs = new URLSearchParams();
+  if (s.tab !== "cross") qs.set("tab", s.tab);
+  if (s.q) qs.set("q", s.q);
+  if (s.sort && s.sort !== (SI_SORTS[s.tab] || [])[0]) qs.set("sort", s.sort);
+  if (s.order !== "desc") qs.set("order", s.order);
+  if (s.ins) qs.set("ins", "1");
+  if (s.focus) qs.set("focus", s.focus);
+  const q = qs.toString();
+  return q ? `#/superinvestors?${q}` : "#/superinvestors";
+}
+function siNoData() {
+  return html`<div class="empty"><h2>Todavía no se corrió el monitor 13F</h2>
+    <p>La lista curada de gestores está definida; falta poblar <span class="mono">serving/superinvestors.json</span>:</p>
+    <code>python -m insider_intel.live.superinvestors</code></div>`;
+}
+function siSortHead(label, key, s, cls = "") {
+  const active = s.sort === key;
+  return html`<th scope="col" class="${cls}" aria-sort="${active ? (s.order === "asc" ? "ascending" : "descending") : "none"}"><button class="sort" type="button" data-si-sort="${key}">${label}</button></th>`;
+}
+const has = (v, n) => (v || "").toLowerCase().includes(n);
+
+function crossTable(d, s) {
+  const n = s.q.trim().toLowerCase();
+  const rows = (d.crosses || []).filter((g) => !n || has(g.ticker, n) || has(g.name, n)
+    || (g.radar.buyers || []).some((b) => has(b, n)) || g.holders.some((h) => has(d.managers[h.m]?.display_name, n)));
+  if (!(d.crosses || []).length) {
+    return html`<div class="empty"><h2>Sin cruces 13F × Form 4 en la ventana actual</h2>
+      <p>${d.radar_synced ? "Ningún emisor con compras limpias L5 en el Radar activo figura en el último 13F de los gestores curados." : "No hay un sync del Radar cargado: el cruce necesita data/live/serving/."}</p></div>`;
+  }
+  if (!rows.length) return html`<div class="empty"><h2>Ningún cruce coincide con «<span class="mono">${s.q.trim()}</span>»</h2><button class="btn" type="button" data-si-reset>Limpiar búsqueda</button></div>`;
+  return html`<table class="table si-cross"><caption class="sr-only">Emisores con compras limpias de insiders y en cartera de Superinvestors</caption><thead><tr>
+      <th scope="col" class="c-issuer">Emisor</th><th scope="col" class="c-tier">Radar (Form 4)</th>
+      <th scope="col" class="c-buyer">Compradores insiders</th><th scope="col" class="r c-usd">USD limpio L5</th>
+      <th scope="col" class="c-funds">Superinvestors (13F)</th><th scope="col" class="c-sec"><span class="sr-only">SEC.gov</span></th></tr></thead>
+    <tbody>${rows.map((g) => {
+      const r = g.radar;
+      const hs = g.holders;
+      return html`<tr class="row-link" data-href="#/company/${g.issuer_cik}" tabindex="0">
+        <td class="c-issuer"><div class="issuer"><div class="issuer__top">${siIssuerLink(r, g.ticker || "s/ticker")}</div>
+          <span class="issuer__name" title="${g.name}">${g.name}</span></div></td>
+        <td class="c-tier"><div class="cell-stack">${radarBadge(r)}<span class="sub">${plural(r.n_clean_rows, "compra L5", "compras L5")}${r.last_acceptance_et ? ` · ${fmtEt(r.last_acceptance_et, false)}` : ""}</span></div></td>
+        <td class="c-buyer"><div class="buyer"><span class="buyer__name">${(r.buyers || []).join(" · ") || "—"}</span>
+          ${r.n_buyers > (r.buyers || []).length ? html`<span class="buyer__rest">+${r.n_buyers - r.buyers.length} más</span>` : ""}</div></td>
+        <td class="r c-usd" data-label="USD limpio L5"><span class="usd" title="${fmtUsdFull(r.clean_usd)}">${fmtUsd(r.clean_usd)}</span></td>
+        <td class="c-funds"><span class="si-n">${plural(g.n_managers, "fondo", "fondos")}</span>
+          <ul class="si-holders">${hs.slice(0, 4).map((h) => html`<li><a href="#/superinvestors/${d.managers[h.m]?.cik}">${d.managers[h.m]?.display_name}</a>
+            <span class="num">${fmtPctEs(h.w)}</span>${actCell(h)}${g.securities.length > 1 ? html`<span class="muted mono">${h.ticker || h.cusip}</span>` : ""}</li>`)}
+          ${hs.length > 4 ? html`<li class="muted">+${hs.length - 4} posiciones más</li>` : ""}</ul></td>
+        <td class="c-sec"><div class="cell-stack">${secLink(secForm4Url(g.issuer_cik), "Form 4", "sec")}</div></td>
+      </tr>`;
+    })}</tbody></table>`;
+}
+
+function consensusRows(d, s) {
+  const n = s.q.trim().toLowerCase();
+  const dir = s.order === "asc" ? 1 : -1;
+  return (d.consensus || []).filter((r) => (r.n_holders > 0 || r.n_sold_out > 0)
+    && (!s.ins || r.radar?.has_l5)
+    && (!n || has(r.ticker, n) || has(r.name, n) || has(r.cusip, n)))
+    .sort((a, b) => dir * ((a[s.sort] ?? 0) - (b[s.sort] ?? 0)) || (b.n_holders - a.n_holders) || (b.value_usd - a.value_usd) || cmp(a.cusip, b.cusip));
+}
+let siSeq = 0;
+function consensusTable(d, s, shown) {
+  const rows = consensusRows(d, s);
+  if (!rows.length) return { n: 0, body: html`<div class="empty"><h2>Ninguna acción coincide con los filtros</h2><button class="btn" type="button" data-si-reset>Limpiar filtros</button></div>` };
+  const page = rows.slice(0, shown);
+  return { n: rows.length, body: html`<table class="table si-cons"><caption class="sr-only">Consenso de Superinvestors por acción</caption><thead><tr>
+      <th scope="col" class="c-issuer">Acción</th>${siSortHead("Fondos", "n_holders", s, "r c-n")}
+      ${siSortHead("Compras netas Q", "net_buyers", s, "r c-net")}${siSortHead("Valor agregado", "value_usd", s, "r c-usd")}
+      ${siSortHead("Peso máx.", "max_weight_pct", s, "r c-w hide-md")}<th scope="col" class="c-ins">Insiders</th><th scope="col" class="c-more"><span class="sr-only">Detalle</span></th></tr></thead>
+    <tbody>${page.map((r) => {
+      const id = `si${++siSeq}`;
+      const label = r.ticker || r.cusip;
+      return html`<tr>
+        <td class="c-issuer"><div class="issuer"><div class="issuer__top">${siIssuerLink(r.radar, label)}${r.ticker ? "" : html`<span class="tag" title="CUSIP sin ticker resuelto (OpenFIGI): se muestra el nameOfIssuer declarado">CUSIP</span>`}</div>
+          <span class="issuer__name" title="${r.name} · ${r.title || ""} · CUSIP ${r.cusip}">${r.name}</span></div></td>
+        <td class="r c-n" data-label="Fondos"><span class="num si-n">${fmtInt(r.n_holders)}</span></td>
+        <td class="r c-net" data-label="Compras netas Q"><span class="num" title="NEW ${r.n_new} · ADD ${r.n_add} · HOLD ${r.n_hold} · REDUCE ${r.n_reduce} · SOLD OUT ${r.n_sold_out}">
+          <span class="act--up">+${r.n_new + r.n_add}</span> / <span class="act--down">−${r.n_reduce + r.n_sold_out}</span></span>
+          ${r.n_new ? html`<span class="sub">${plural(r.n_new, "nueva", "nuevas")}</span>` : ""}</td>
+        <td class="r c-usd" data-label="Valor agregado"><span class="usd" title="${fmtUsdFull(r.value_usd)}">${fmtUsd(r.value_usd)}</span></td>
+        <td class="r c-w hide-md" data-label="Peso máx."><span class="num">${fmtPctEs(r.max_weight_pct)}</span></td>
+        <td class="c-ins" data-label="Insiders">${radarBadge(r.radar) || html`<span class="muted">—</span>`}</td>
+        <td class="c-more">${disclose(id, "Gestores")}</td>
+      </tr>${detailRow(id, 7, html`<ul class="si-holders si-holders--detail">${r.holders.map((h) => html`<li>
+          <a href="#/superinvestors/${d.managers[h.m]?.cik}">${d.managers[h.m]?.display_name}</a>
+          <span class="num">${h.a === "SOLD_OUT" ? "0 %" : fmtPctEs(h.w)}</span>${actCell(h)}<span class="num muted">${fmtUsd(h.v)}</span></li>`)}</ul>`)}`;
+    })}</tbody></table>
+    ${rows.length > page.length ? html`<div class="more"><button class="btn" type="button" data-si-more>Mostrar ${fmtInt(Math.min(SI_PAGE, rows.length - page.length))} más · quedan ${fmtInt(rows.length - page.length)}</button></div>` : ""}` };
+}
+
+function managersTable(d, s) {
+  const n = s.q.trim().toLowerCase();
+  const dir = s.order === "asc" ? 1 : -1;
+  const val = (m) => (s.sort === "display_name" ? m.display_name : s.sort === "filing_date" ? m.filing_date || "" : m[s.sort] ?? 0);
+  const rows = d.managers.filter((m) => (!s.focus || m.focus === s.focus)
+    && (!n || has(m.display_name, n) || has(m.known_for, n) || has(m.edgar_name, n)
+      || (m.top3 || []).some((t) => has(t.ticker, n) || has(t.name, n))))
+    .sort((a, b) => dir * cmp(val(a), val(b)) || cmp(a.display_name, b.display_name));
+  if (!rows.length) return html`<div class="empty"><h2>Ningún gestor coincide con los filtros</h2><button class="btn" type="button" data-si-reset>Limpiar filtros</button></div>`;
+  return html`<table class="table si-mgr"><caption class="sr-only">Gestores 13F curados</caption><thead><tr>
+      ${siSortHead("Gestor", "display_name", s, "c-mgr")}${siSortHead("Cartera 13F", "value_usd", s, "r c-usd")}
+      ${siSortHead("Posiciones", "n_positions", s, "r c-n")}<th scope="col" class="c-top">Top 3</th>
+      <th scope="col" class="c-act hide-md">Actividad Q</th>${siSortHead("Último 13F", "filing_date", s, "c-date")}
+      <th scope="col" class="c-sec"><span class="sr-only">SEC.gov</span></th></tr></thead>
+    <tbody>${rows.map((m) => {
+      const k = m.counts || {};
+      return html`<tr class="row-link" data-href="#/superinvestors/${m.cik}" tabindex="0">
+        <td class="c-mgr"><div class="issuer"><div class="issuer__top"><a class="si-mgr__name" href="#/superinvestors/${m.cik}">${m.display_name}</a>
+          ${m.value_scale === 1000 ? html`<span class="tag" title="El filer declaró value en miles: se aplicó ×1.000 tras validarlo contra otros 13F (ver ficha)">×1000</span>` : ""}</div>
+          <span class="issuer__name">${m.known_for} <span class="muted">· ${m.focus_label}</span></span></div></td>
+        <td class="r c-usd" data-label="Cartera 13F"><span class="usd" title="${fmtUsdFull(m.value_usd)}">${fmtUsd(m.value_usd)}</span></td>
+        <td class="r c-n" data-label="Posiciones"><span class="num">${fmtInt(m.n_positions)}</span></td>
+        <td class="c-top" data-label="Top 3"><span class="si-top">${(m.top3 || []).map((t) => html`<span><b class="mono">${t.ticker || t.cusip}</b> <span class="num muted">${fmtPctEs(t.weight_pct)}</span></span>`)}</span></td>
+        <td class="c-act hide-md"><span class="num si-acts" title="Nuevas · aumentos · reducciones · salidas vs. el 13F anterior">
+          <span class="act--up">${k.NEW ?? 0}N</span> <span class="act--up">${k.ADD ?? 0}A</span> <span class="act--down">${k.REDUCE ?? 0}R</span> <span class="act--down">${k.SOLD_OUT ?? 0}S</span></span></td>
+        <td class="c-date" data-label="Último 13F"><span class="num">${fmtDate(m.filing_date)}</span><span class="sub num">período ${fmtDate(m.period)}</span></td>
+        <td class="c-sec">${secLink(m.sec_url, "13F", "sec")}</td>
+      </tr>`;
+    })}</tbody></table>`;
+}
+
+async function renderSuperinvestors(qs, token) {
+  view.innerHTML = skeletonPage().s;
+  let d;
+  try { d = await getSuper(); }
+  catch (e) {
+    if (!stale(token)) {
+      view.innerHTML = html`<div class="empty empty--error"><h2>No se pudo cargar Superinvestors</h2><p>${e?.message || String(e)}</p>
+        <button class="btn" type="button" data-retry-si>Reintentar</button></div>`.s;
+      view.querySelector("[data-retry-si]")?.addEventListener("click", () => { siCache = null; renderSuperinvestors(qs, ++navToken); });
+    }
+    return;
+  }
+  if (stale(token)) return;
+  document.title = "Superinvestors (13F) — Insider Intelligence";
+  const s = siState(qs);
+  const noData = d.status === "no_data";
+  const counts = { cross: d.n_crosses ?? (d.crosses || []).length, consensus: (d.consensus || []).length, managers: d.managers.length };
+  view.innerHTML = html`<div id="si-root">
+    <div class="page-head">
+      <span class="eyebrow">Superinvestors · ${fmtInt(d.managers_monitored)} gestores curados · SEC 13F-HR</span>
+      <h1>Qué declaran los gestores de alta convicción y dónde coinciden con los insiders</h1>
+      <dl class="summary si-kpis">
+        <div><dt>Gestores monitoreados</dt><dd>${fmtInt(d.managers_ok)}<small>de ${fmtInt(d.managers_monitored)} con 13F al día</small></dd></div>
+        <div><dt>Último trimestre cubierto</dt><dd>${d.latest_period || "—"}<small>${d.latest_period ? `${fmtInt(d.managers_current)} gestores en ese período` : "sin datos"}</small></dd></div>
+        <div><dt>Cruces 13F × Form 4 (L5)</dt><dd class="is-clean">${fmtInt(counts.cross)}<small>${d.radar_synced ? "con el Radar activo" : "sin sync del Radar"}</small></dd></div>
+        <div><dt>Valor 13F agregado</dt><dd title="${fmtUsdFull(d.total_value_usd)}">${fmtUsd(d.total_value_usd)}<small>${fmtInt(d.n_securities)} acciones declaradas</small></dd></div>
+      </dl>
+      <p class="si-limit"><b>Limitaciones del 13F:</b> se presenta hasta 45 días después del cierre del trimestre y sólo muestra posiciones largas en valores 13(f) de EE. UU.; sin <i>shorts</i>, efectivo ni bonos.</p>
+    </div>
+    ${noData ? siNoData() : ""}
+    <div class="toolbar si-toolbar">
+      <div class="tabs" role="tablist" aria-label="Vistas de Superinvestors">
+        ${SI_TABS.map((t) => html`<button class="tab" role="tab" id="si-tab-${t.id}" data-si-tab="${t.id}" aria-selected="${t.id === s.tab}" aria-controls="si-panel"
+          tabindex="${t.id === s.tab ? 0 : -1}">${t.label}${t.long ? html`<span class="tab__long">${t.long}</span>` : ""}<span class="tab__n">${fmtInt(counts[t.id])}</span></button>`)}
+      </div>
+      <form class="filters" id="si-filters" role="search" onsubmit="return false">
+        <label class="search"><span class="sr-only">Buscar</span><span class="search__icon" aria-hidden="true">⌕</span>
+          <input id="q" type="search" name="q" value="${s.q}" placeholder="Ticker, empresa o gestor" autocomplete="off" spellcheck="false" maxlength="100">
+          <span class="kbd" aria-hidden="true">/</span>
+          <button class="search__clear" type="button" data-clear-q aria-label="Borrar búsqueda">×</button></label>
+        <span class="si-opt" data-for="consensus"><label class="switch"><input type="checkbox" name="ins" ${s.ins ? new Raw("checked") : ""}> Con compras de insiders</label></span>
+        <span class="si-opt seg" data-for="managers"><span class="seg__group" role="group" aria-label="Enfoque">
+          ${SI_FOCUS.map(([k, l]) => html`<button type="button" data-focus="${k}" aria-pressed="${k === s.focus}">${l}</button>`)}</span></span>
+        <span class="filters__end"><span id="si-meta" aria-live="polite"></span></span>
+      </form>
+      <p class="rule" id="si-rule"></p>
+    </div>
+    <div id="si-panel" role="tabpanel" aria-labelledby="si-tab-${s.tab}"></div>
+    <p class="note">${d.rules ? html`<b>Acciones Q-o-Q:</b> ${d.rules.actions}. <b>Enmiendas:</b> ${d.rules.amendments}. <b>Mapeo:</b> ${d.rules.mapping}${d.cusip_mapping ? ` (${fmtInt(d.cusip_mapping.mapped)} de ${fmtInt(d.cusip_mapping.n_cusips)} CUSIPs con ticker)` : ""}. ` : ""}
+      ${d.generated_at_utc ? html`Generado <span class="mono">${d.generated_at_utc.slice(0, 16).replace("T", " ")} UTC</span>. ` : ""}Valores declarados en cada 13F-HR; no es una recomendación de inversión.</p>
+  </div>`.s;
+
+  const panel = document.getElementById("si-panel");
+  const form = document.getElementById("si-filters");
+  const RULES = {
+    cross: "Emisores en el último 13F de al menos un gestor curado y con compras limpias L5 (Form 4) en la ventana del Radar activo. Orden: nivel del Radar, cantidad de fondos y USD limpio.",
+    consensus: "Una fila por acción (CUSIP) en cartera de al menos un gestor en su último 13F. Compras netas = NEW + ADD vs. REDUCE + SOLD OUT respecto del 13F anterior.",
+    managers: "Cartera = suma de posiciones en acciones (sin opciones ni montos PRN) del último 13F-HR, enmiendas aplicadas.",
+  };
+  let shown = SI_PAGE;
+  function draw() {
+    form.querySelectorAll(".si-opt").forEach((el) => { el.hidden = el.dataset.for !== s.tab; });
+    document.getElementById("si-rule").textContent = RULES[s.tab];
+    let n;
+    if (s.tab === "cross") {
+      panel.innerHTML = crossTable(d, s).s;
+      n = (d.crosses || []).length;
+    } else if (s.tab === "consensus") {
+      const t = consensusTable(d, s, shown);
+      panel.innerHTML = t.body.s; n = t.n;
+    } else {
+      panel.innerHTML = managersTable(d, s).s;
+      n = panel.querySelectorAll("tbody tr").length;
+    }
+    document.getElementById("si-meta").innerHTML = html`<span class="num">${fmtInt(n)}</span> ${s.tab === "managers" ? (n === 1 ? "gestor" : "gestores") : s.tab === "cross" ? (n === 1 ? "emisor" : "emisores") : (n === 1 ? "acción" : "acciones")}`.s;
+  }
+  function commit() { history.replaceState(null, "", siHash(s)); shown = SI_PAGE; draw(); measure(); }
+  const tabs = [...view.querySelectorAll("[data-si-tab]")];
+  const selectTab = (b) => {
+    s.tab = b.dataset.siTab;
+    s.sort = (SI_SORTS[s.tab] || [])[0] || ""; s.order = "desc";
+    tabs.forEach((x) => { const on = x === b; x.setAttribute("aria-selected", String(on)); x.tabIndex = on ? 0 : -1; });
+    panel.setAttribute("aria-labelledby", b.id);
+    commit();
+  };
+  tabsWire(view.querySelector(".si-toolbar .tabs"), (b) => selectTab(b));
+  let debounce;
+  form.q.addEventListener("input", () => { clearTimeout(debounce); debounce = setTimeout(() => { s.q = form.q.value; commit(); }, 180); });
+  form.q.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (form.q.value) { form.q.value = ""; s.q = ""; commit(); } else form.q.blur();
+  });
+  form.querySelector("[data-clear-q]").addEventListener("click", () => { form.q.value = ""; s.q = ""; commit(); form.q.focus(); });
+  form.ins.addEventListener("change", () => { s.ins = form.ins.checked; commit(); });
+  form.querySelectorAll("[data-focus]").forEach((b) => b.addEventListener("click", () => {
+    s.focus = b.dataset.focus;
+    form.querySelectorAll("[data-focus]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    commit();
+  }));
+  document.getElementById("si-root").addEventListener("click", (e) => {
+    const sb = e.target.closest("[data-si-sort]");
+    if (sb) {
+      const k = sb.dataset.siSort;
+      if (s.sort === k) s.order = s.order === "desc" ? "asc" : "desc"; else { s.sort = k; s.order = k === "display_name" ? "asc" : "desc"; }
+      commit(); return;
+    }
+    if (e.target.closest("[data-si-more]")) { shown += SI_PAGE; draw(); return; }
+    if (e.target.closest("[data-si-reset]")) {
+      Object.assign(s, { q: "", ins: false, focus: "" });
+      form.q.value = ""; form.ins.checked = false;
+      form.querySelectorAll("[data-focus]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.focus === "")));
+      commit(); return;
+    }
+    if (e.target.closest("a, button")) return;
+    const tr = e.target.closest("tr[data-href]");
+    if (tr && !window.getSelection()?.toString()) location.hash = tr.dataset.href;
+  });
+  panel.addEventListener("keydown", (e) => {
+    const tr = e.target.closest?.("tr[data-href]");
+    if (tr && e.key === "Enter" && e.target === tr) location.hash = tr.dataset.href;
+  });
+  draw();
+}
+
+// ---- manager file (#/superinvestors/{cik})
+async function renderManager(cik, qs, token) {
+  view.innerHTML = skeletonPage().s;
+  let d;
+  try { d = await source.manager13f(cik); }
+  catch (e) {
+    if (!stale(token)) {
+      view.innerHTML = e instanceof ApiError && e.status === 404
+        ? html`${backButton()}<div class="empty"><h2>Gestor sin datos 13F</h2><p>${e.message}</p><a class="btn" href="#/superinvestors?tab=managers">Ver gestores curados</a></div>`.s
+        : html`${backButton()}${stateBlock(e)}`.s;
+    }
+    return;
+  }
+  if (stale(token)) return;
+  document.title = `${d.display_name} (13F) — Insider Intelligence`;
+  const f = SI_FILTERS.some(([k]) => k === qs.get("f")) ? qs.get("f") : "all";
+  const k = d.counts || {};
+  const opt = d.options || {}, prn = d.principal || {};
+  const ev = d.quality_events || [];
+  view.innerHTML = html`<div id="mgr-root">
+    <div class="page-head">
+      ${backButton()}
+      <span class="eyebrow">Ficha 13F del gestor · ${d.focus_label}</span>
+      <div class="page-head__top"><h1>${d.display_name}</h1>${d.value_scale === 1000 ? html`<span class="tag" title="El filer declaró value en miles: ×1.000 aplicado tras validarlo contra otros 13F">×1000</span>` : ""}</div>
+      <dl class="facts">
+        <div class="fact"><dt>Referencia</dt><dd>${d.known_for}</dd></div>
+        <div class="fact"><dt>Nombre en EDGAR</dt><dd>${d.edgar_name_now || d.edgar_name}</dd></div>
+        <div class="fact"><dt>CIK</dt><dd>${copyButton(d.cik)}</dd></div>
+        <div class="fact"><dt>Período (periodOfReport)</dt><dd class="num">${fmtDate(d.period)}</dd></div>
+        <div class="fact"><dt>Presentado</dt><dd class="num">${fmtDate(d.filing_date)}</dd></div>
+        <div class="fact"><dt>Comparado con</dt><dd class="num">${fmtDate(d.prev_period)}${d.prev_period && !d.periods_consecutive ? html` <span class="tag" title="El 13F anterior disponible no es el trimestre inmediatamente previo">salto</span>` : ""}</dd></div>
+      </dl>
+      <div class="links">${secLink(d.sec_url, "13F-HR en SEC.gov")}${secLink(d.sec_filings_url, "Todos los 13F del gestor en EDGAR")}
+        ${d.amendments_applied ? html`<span class="muted">${plural(d.amendments_applied, "enmienda 13F-HR/A aplicada", "enmiendas 13F-HR/A aplicadas")}</span>` : ""}</div>
+      <dl class="summary si-kpis">
+        <div><dt>Cartera 13F declarada</dt><dd title="${fmtUsdFull(d.value_usd)}">${fmtUsd(d.value_usd)}<small>${d.prev_value_usd ? `antes ${fmtUsd(d.prev_value_usd)}` : "acciones, sin opciones"}</small></dd></div>
+        <div><dt>Posiciones</dt><dd>${fmtInt(d.n_positions)}<small>${fmtInt(d.n_positions_mapped)} con ticker</small></dd></div>
+        <div><dt>Nuevas · aumentos</dt><dd class="is-clean">${fmtInt(k.NEW)} · ${fmtInt(k.ADD)}</dd></div>
+        <div><dt>Reducciones · salidas</dt><dd>${fmtInt(k.REDUCE)} · ${fmtInt(k.SOLD_OUT)}</dd></div>
+      </dl>
+      <p class="si-limit"><b>Rezago regulatorio:</b> el 13F-HR se presenta hasta 45 días después del ${fmtDate(d.period)}; muestra sólo posiciones largas en valores 13(f) de EE. UU.${opt.n_rows ? ` Opciones (${opt.n_rows} filas, ${fmtUsd(opt.value_usd)} nocional declarado) y` : ""}${prn.n_rows ? `${opt.n_rows ? "" : " Montos"} PRN (${prn.n_rows} filas)` : ""}${opt.n_rows || prn.n_rows ? " se cuentan aparte, nunca como acciones." : ""}</p>
+    </div>
+    <div class="toolbar si-toolbar">
+      <div class="filters"><span class="seg"><span class="seg__group" role="group" aria-label="Filtrar por actividad" id="mgr-f">
+        ${SI_FILTERS.map(([key, label, a]) => html`<button type="button" data-f="${key}" aria-pressed="${key === f}">${label} <span class="seg__n">${a ? fmtInt(k[a]) : fmtInt(d.holdings.length)}</span></button>`)}</span></span>
+        <span class="filters__end"><span id="mgr-meta" aria-live="polite"></span></span></div>
+    </div>
+    <div id="mgr-panel"></div>
+    ${d.filings?.length || ev.length ? html`<details class="more-data"><summary>Filings usados y eventos de calidad (${fmtInt(ev.length)})</summary>
+      <ul class="cite-list si-sources">${d.filings.map((p) => html`<li class="cite"><div class="cite__head"><span class="cite__src">período ${p.period}</span></div>
+        ${p.sources.map((x) => html`<p class="cite__field">${secLink(x.sec_url, x.accession, "mono sec")} · ${x.form}${x.amendment_type ? ` (${x.amendment_type})` : ""} · presentado ${x.filing_date} · ${x.n_rows ?? "—"} filas · rol: ${x.role}${x.inferred_restatement ? " (reexpresión inferida)" : ""}</p>`)}</li>`)}
+        ${ev.map((e) => html`<li class="cite"><div class="cite__head"><span class="reason">${e.code}</span><span class="cite__src">${e.severity}${e.accession ? ` · ${e.accession}` : ""}</span></div><p class="cite__field">${e.detail}</p></li>`)}</ul></details>` : ""}
+  </div>`.s;
+
+  const panel = document.getElementById("mgr-panel");
+  let filter = f;
+  function draw() {
+    const act = SI_FILTERS.find(([key]) => key === filter)[2];
+    const rows = act ? d.holdings.filter((h) => h.action === act) : d.holdings;
+    document.getElementById("mgr-meta").innerHTML = html`<span class="num">${fmtInt(rows.length)}</span> ${rows.length === 1 ? "posición" : "posiciones"}`.s;
+    if (!rows.length) { panel.innerHTML = html`<div class="empty"><h2>Sin posiciones en este filtro</h2><p>Ninguna posición de ${d.display_name} cumple «${SI_FILTERS.find(([key]) => key === filter)[1].toLowerCase()}» en el 13F del ${fmtDate(d.period)}.</p></div>`.s; return; }
+    const maxW = Math.max(...rows.map((h) => h.weight_pct || h.prev_weight_pct || 0), 1);
+    panel.innerHTML = html`<table class="table si-hold"><caption class="sr-only">Posiciones 13F de ${d.display_name}</caption><thead><tr>
+        <th scope="col" class="c-issuer">Ticker · empresa</th><th scope="col" class="r c-w">Peso</th><th scope="col" class="r c-usd">Valor USD</th>
+        <th scope="col" class="r c-sh">Acciones</th><th scope="col" class="r c-chg">Cambio Q-o-Q</th><th scope="col" class="c-ins">Insiders</th></tr></thead>
+      <tbody>${rows.map((h) => {
+        const w = h.action === "SOLD_OUT" ? h.prev_weight_pct : h.weight_pct;
+        return html`<tr>
+          <td class="c-issuer"><div class="issuer"><div class="issuer__top">${siIssuerLink(h.radar, h.ticker || h.cusip)}${h.ticker ? "" : html`<span class="tag" title="CUSIP sin ticker resuelto: nameOfIssuer y CUSIP declarados">CUSIP</span>`}</div>
+            <span class="issuer__name" title="${h.name} · ${h.title} · CUSIP ${h.cusip}${h.n_rows > 1 ? ` · ${h.n_rows} filas consolidadas` : ""}">${h.name}</span></div></td>
+          <td class="r c-w" data-label="Peso"><span class="num ${h.action === "SOLD_OUT" ? "muted" : ""}" title="${h.action === "SOLD_OUT" ? "Peso en el 13F anterior" : ""}">${fmtPctEs(w)}</span>
+            <span class="minibar" aria-hidden="true"><span style="width:${Math.max(1, (100 * (w || 0)) / maxW).toFixed(1)}%"></span></span></td>
+          <td class="r c-usd" data-label="Valor USD"><span class="usd" title="${fmtUsdFull(h.value_usd)}">${h.action === "SOLD_OUT" ? "—" : fmtUsd(h.value_usd)}</span></td>
+          <td class="r c-sh" data-label="Acciones"><span class="num">${fmtInt(h.shares)}</span>${!isNil(h.prev_shares) ? html`<span class="sub num">antes ${fmtInt(h.prev_shares)}</span>` : ""}</td>
+          <td class="r c-chg" data-label="Cambio Q-o-Q">${actCell(h, h.possible_split)}</td>
+          <td class="c-ins" data-label="Insiders">${radarBadge(h.radar) || html`<span class="muted">—</span>`}</td>
+        </tr>`;
+      })}</tbody></table>
+      ${rows.some((h) => h.possible_split) ? html`<p class="note">* El cociente de acciones entre trimestres es entero: puede ser un split y no una compra o venta.</p>` : ""}`.s;
+  }
+  document.getElementById("mgr-f").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-f]");
+    if (!b) return;
+    filter = b.dataset.f;
+    view.querySelectorAll("[data-f]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    history.replaceState(null, "", filter === "all" ? `#/superinvestors/${d.cik}` : `#/superinvestors/${d.cik}?f=${filter}`);
+    draw();
+  });
+  draw();
+}
+
+// ---- dossier block: "Tenencia institucional (13F curados)"
+function holdingsBlock(si, i) {
+  if (!si || si.status !== "ok") return "";
+  const e = siLookup(siIndex(si), i.issuer_cik, [i.ticker, ...(i.edgar_tickers || [])]);
+  const rows = [];
+  (e?.rows || []).forEach((r) => r.holders.forEach((h) => { if (h.a !== "SOLD_OUT") rows.push({ ...h, row: r }); }));
+  rows.sort((a, b) => b.w - a.w);
+  return html`<section class="section" aria-labelledby="h-13f">
+    <div class="section__head"><h2 class="h2" id="h-13f">Tenencia institucional (13F curados) <span class="count">${plural(new Set(rows.map((x) => x.m)).size, "fondo", "fondos")}</span></h2>
+      <span class="section__aside">último 13F-HR de cada gestor · rezago de hasta 45 días tras el cierre del trimestre</span></div>
+    ${rows.length ? html`<table class="table table--static si-dossier"><thead><tr><th scope="col">Gestor</th><th scope="col">Clase</th><th scope="col" class="r">Peso en su cartera</th>
+        <th scope="col" class="r">Valor USD</th><th scope="col" class="r">Último trimestre</th><th scope="col" class="r">Período · presentado</th></tr></thead>
+      <tbody>${rows.map((x) => {
+        const m = si.managers[x.m] || {};
+        return html`<tr><td class="full"><a href="#/superinvestors/${m.cik}">${m.display_name}</a><span class="sub">${m.known_for}</span></td>
+          <td data-label="Clase"><span class="mono">${x.row.ticker || x.row.cusip}</span> <span class="muted">${x.row.title || ""}</span></td>
+          <td class="r" data-label="Peso en su cartera"><span class="num">${fmtPctEs(x.w)}</span></td>
+          <td class="r" data-label="Valor USD"><span class="usd" title="${fmtUsdFull(x.v)}">${fmtUsd(x.v)}</span></td>
+          <td class="r" data-label="Último trimestre">${actCell(x)}</td>
+          <td class="r" data-label="Período · presentado"><span class="num">${fmtDate(m.period)}</span><span class="sub num">${fmtDate(m.filing_date)}</span></td></tr>`;
+      })}</tbody></table>`
+      : html`<p class="si-empty">Ningún gestor curado declara esta acción en su último 13F-HR (período ${si.latest_period || "—"}). <a href="#/superinvestors?tab=consensus">Ver consenso</a></p>`}
+  </section>`;
 }
 
 // ------------------------------------------------------------------ global interactions

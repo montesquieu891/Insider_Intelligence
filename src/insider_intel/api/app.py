@@ -24,6 +24,14 @@ Design:
 - ``GET /api/argentina`` serves the independent Argentina watchlist collection
   (``serving/argentina.json`` written by ``insider_intel.live.argentina``). Before its first run
   it answers 200 with ``status = "no_data"`` and the 19 monitored issuers (never a 5xx).
+- ``GET /api/superinvestors`` and ``GET /api/superinvestors/{manager_cik}`` serve the curated
+  13F-HR collection (``serving/superinvestors.json`` + ``serving/managers/{cik}.json`` written by
+  ``insider_intel.live.superinvestors``) plus the live cross with the active Radar sync
+  (computed here, at serve time). ``no_data`` with 200 before the first 13F run.
+- ``GET /feed.xml``: Atom 1.0 feed (latest primary clusters + recent 13F-HR updates), the same
+  bytes as ``dist/feed.xml`` (``insider_intel.live.feed``).
+- Radar filter ``superinvestors_only`` (default ``false``): keeps the issuers held in Q_curr by
+  at least one curated manager. It is a view filter only: tiers and L0-L5 rules are unchanged.
 """
 
 from __future__ import annotations
@@ -41,11 +49,11 @@ import polars as pl
 from fastapi import FastAPI, HTTPException, Query
 from fastapi import Path as PathParam
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from insider_intel.edgar.client import PROJECT_ROOT
-from insider_intel.live import LIVE_ROOT, argentina
+from insider_intel.live import LIVE_ROOT, argentina, feed, superinvestors
 from insider_intel.live.sync import EDGAR_COMPANY_URL, SERVING_DIRNAME, SERVING_TABLES
 
 DEFAULT_SERVING_DIR = LIVE_ROOT / SERVING_DIRNAME
@@ -126,7 +134,13 @@ def _days(df: pl.DataFrame, meta: dict[str, Any], days: int | None) -> pl.DataFr
 
 def _cluster_filters(df: pl.DataFrame, meta: dict[str, Any], *, min_usd: float | None,
                      c_level_only: bool, days: int | None, q: str | None,
-                     exclude_fpi: bool = False) -> pl.DataFrame:
+                     exclude_fpi: bool = False,
+                     si_keys: tuple[set[str], set[str]] | None = None) -> pl.DataFrame:
+    if si_keys is not None:  # superinvestors_only: issuer_cik, else ticker (as in app.js)
+        ciks, tickers = si_keys
+        df = df.filter(pl.col("issuer_cik").is_in(list(ciks))
+                       | pl.col("ticker").fill_null("").str.to_uppercase()
+                       .str.replace_all(r"[/.]", "-").is_in(list(tickers)))
     if min_usd is not None:
         df = df.filter(pl.col("total_usd") >= min_usd)
     if c_level_only:
@@ -236,6 +250,25 @@ def argentina_payload(serving_dir: Path, t: dict[str, pl.DataFrame] | None
     return argentina.serve_payload(serving_dir, dossier)
 
 
+def superinvestors_payload(serving_dir: Path, t: dict[str, pl.DataFrame] | None
+                          ) -> dict[str, Any]:
+    """``GET /api/superinvestors`` (== ``dist/data/superinvestors.json``)."""
+    return superinvestors.serve_payload(serving_dir, t)
+
+
+def manager13f_payload(serving_dir: Path, cik: str, t: dict[str, pl.DataFrame] | None
+                       ) -> dict[str, Any] | None:
+    """``GET /api/superinvestors/{cik}`` (== ``dist/data/managers/{cik}.json``) or ``None``."""
+    return superinvestors.serve_manager(serving_dir, cik, t)
+
+
+def feed_xml(serving_dir: Path, t: dict[str, pl.DataFrame] | None,
+             app_url: str | None) -> str:
+    """``GET /feed.xml`` (== ``dist/feed.xml``)."""
+    clusters = _records(t["clusters"]) if t and "clusters" in t else []
+    return feed.build_feed(clusters, superinvestors.load_payload(serving_dir), app_url)
+
+
 def create_app(serving_dir: Path | None = None, web_dir: Path | None = None) -> FastAPI:
     serving = Path(serving_dir or os.environ.get("INSIDER_INTEL_SERVING_DIR")
                    or DEFAULT_SERVING_DIR)
@@ -272,6 +305,7 @@ def create_app(serving_dir: Path | None = None, web_dir: Path | None = None) -> 
         days: int | None = Query(None, ge=1, le=366),
         q: str | None = Query(None, max_length=100),
         exclude_fpi: bool = False,
+        superinvestors_only: bool = False,
         sort: Literal[CLUSTER_SORTS] = "trigger_acceptance_utc",  # type: ignore[valid-type]
         order: Literal["asc", "desc"] = "desc",
         limit: int = Query(50, ge=1, le=500),
@@ -281,7 +315,9 @@ def create_app(serving_dir: Path | None = None, web_dir: Path | None = None) -> 
         tiers = tier or list(CLUSTER_TIERS)
         df = t["clusters"].filter(pl.col("tier").is_in(tiers))
         df = _cluster_filters(df, meta, min_usd=min_usd, c_level_only=c_level_only, days=days,
-                              q=q, exclude_fpi=exclude_fpi)
+                              q=q, exclude_fpi=exclude_fpi,
+                              si_keys=superinvestors.superinvestor_keys(serving)
+                              if superinvestors_only else None)
         return {"tiers": tiers, **_page(_sorted(df, sort, order), limit, offset)}
 
     @app.get("/api/radar/singles")
@@ -291,6 +327,7 @@ def create_app(serving_dir: Path | None = None, web_dir: Path | None = None) -> 
         days: int | None = Query(None, ge=1, le=366),
         q: str | None = Query(None, max_length=100),
         exclude_fpi: bool = False,
+        superinvestors_only: bool = False,
         sort: Literal[SINGLE_SORTS] = "trigger_acceptance_utc",  # type: ignore[valid-type]
         order: Literal["asc", "desc"] = "desc",
         limit: int = Query(50, ge=1, le=500),
@@ -299,7 +336,9 @@ def create_app(serving_dir: Path | None = None, web_dir: Path | None = None) -> 
         meta, t = store.require()
         df = t["clusters"].filter(pl.col("tier") == "large_single_buy")
         df = _cluster_filters(df, meta, min_usd=min_usd, c_level_only=c_level_only, days=days,
-                              q=q, exclude_fpi=exclude_fpi)
+                              q=q, exclude_fpi=exclude_fpi,
+                              si_keys=superinvestors.superinvestor_keys(serving)
+                              if superinvestors_only else None)
         return _page(_sorted(df, sort, order), limit, offset)
 
     @app.get("/api/companies/{issuer_cik}")
@@ -328,6 +367,31 @@ def create_app(serving_dir: Path | None = None, web_dir: Path | None = None) -> 
     def argentina_watchlist() -> dict[str, Any]:
         loaded = store.load() and store.meta is not None
         return argentina_payload(serving, store.tables if loaded else None)
+
+    def _tables() -> dict[str, pl.DataFrame] | None:
+        return store.tables if store.load() and store.meta is not None else None
+
+    @app.get("/api/superinvestors")
+    def superinvestors_collection() -> dict[str, Any]:
+        return superinvestors_payload(serving, _tables())
+
+    @app.get("/api/superinvestors/{manager_cik}")
+    def superinvestor(manager_cik: str = PathParam(..., max_length=10)) -> dict[str, Any]:
+        cik = _cik(manager_cik)
+        payload = manager13f_payload(serving, cik, _tables())
+        if payload is None:
+            raise HTTPException(404, detail=f"manager {cik} is not a curated 13F filer with data")
+        return payload
+
+    @app.get("/feed.xml", include_in_schema=False)
+    def atom_feed() -> Response:
+        try:
+            app_url = feed.app_url_from_env()
+        except feed.FeedConfigError:
+            app_url = None
+        return Response(feed_xml(serving, _tables(), app_url),
+                        media_type="application/atom+xml; charset=utf-8",
+                        headers={"Cache-Control": "no-cache"})
 
     # ---- T6 web MVP (static SPA; registered after /api/* and /health) ----------------------
     if (web / "index.html").is_file():
