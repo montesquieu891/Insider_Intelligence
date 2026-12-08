@@ -1,0 +1,51 @@
+# CI — lint, offline test suite and SHA-256 guard of the frozen research baseline.
+#
+# Runs on every push and pull request to main. No secret and no network access to SEC EDGAR or
+# OpenFIGI: the suite is offline by construction (socket guard in the tests) and the frozen-file
+# guard (python -m insider_intel.frozen_guard) fails the job when any file listed in CLAUDE.md
+# (parsers v3, audit_pilot funnel, protocol 03 + amendments, Golden Set manifest, 03d) changes.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-test-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install dependencies (pyproject.toml + dev extras)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      # First, so a changed frozen file is reported even if lint or tests also fail.
+      - name: Frozen baseline SHA-256 guard (CLAUDE.md)
+        run: python -m insider_intel.frozen_guard
+
+      - name: Lint (ruff)
+        run: ruff check .
+
+      # Node (preinstalled on the runner) executes web/shumway.js for the Shumway slider test.
+      - name: Offline test suite (pytest)
+        run: python -m pytest -q

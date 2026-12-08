@@ -526,6 +526,28 @@ a.buyer__name:hover { color: var(--accent); }
 .stack-legend small { grid-column: 2 / -1; font-size: 0.72rem; }
 .sw { width: 10px; height: 10px; border-radius: 1px; align-self: center; }
 
+/* Shumway simulator: one range (0 .. -100 % imputed), live H=20 / H=60 rows. The scale under the
+ * range is inset by half the thumb so ticks and zero-crossing marks line up with the thumb centre. */
+.shumway { --thumb: 14px; margin-top: var(--s6); padding-top: var(--s5); border-top: 1px solid var(--line); display: grid; gap: var(--s4); }
+.shumway__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3) var(--s5); }
+.shumway__body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s7); align-items: start; }
+.shumway__ctl { display: grid; gap: var(--s2); min-width: 0; }
+.shumway__lbl { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); }
+.shumway__r { font: 600 1.05rem/1 var(--font-mono); letter-spacing: -0.02em; color: var(--ink); text-transform: none; white-space: nowrap; }
+.shumway__range { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; margin: 0; background: transparent; cursor: pointer; }
+.shumway__range::-webkit-slider-runnable-track { height: 2px; background: var(--line-strong); border-radius: 1px; }
+.shumway__range::-moz-range-track { height: 2px; background: var(--line-strong); border-radius: 1px; }
+.shumway__range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: var(--thumb); height: var(--thumb); margin-top: -6px; border-radius: 50%; background: var(--ink); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--ink-2); }
+.shumway__range::-moz-range-thumb { width: var(--thumb); height: var(--thumb); border-radius: 50%; background: var(--ink); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--ink-2); box-sizing: border-box; }
+.shumway__range:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shumway__scale { position: relative; height: 30px; margin: 0 calc(var(--thumb) / 2); font-size: 0.7rem; color: var(--muted); }
+.shumway__scale > span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.shumway__scale > span:first-child { transform: none; }
+.shumway__scale > span:nth-child(5) { transform: translateX(-100%); }
+.shumway__cross { position: absolute; top: 15px; width: 1px; height: 15px; background: var(--noise); font-style: normal; }
+.shumway__cross b { position: absolute; left: 4px; bottom: 0; font: 600 0.66rem/1 var(--font-mono); color: var(--noise); }
+.shumway .note { padding-top: var(--s1); }
+
 /* ------------------------------------------------------------------ argentina (watchlist)
  * Same semantics: sage marks open-market P buys (the rows this view is about), amber only the
  * Pre-market window, everything else ink / muted. Chips are hairline buttons, not cards. */
@@ -646,12 +668,24 @@ a.buyer__name:hover { color: var(--accent); }
   .si-cross .c-funds { min-width: 0; }
   .si-cross .buyer__name { white-space: normal; }
   .split { grid-template-columns: 1fr; gap: var(--s5); }
+  .shumway__body { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
   .cluster { grid-template-columns: 1fr; gap: var(--s3); }
   .fstep { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
   .fstep__track { grid-column: 1 / -1; grid-row: 2; height: 12px; }
   .legend { display: none; }
 }
+/* tablet (721-960px): data tables keep their columns but get denser instead of overflowing */
+@media (min-width: 721px) and (max-width: 960px) {
+  .table thead th { white-space: normal; }
+  .table th, .table td { padding-inline: 7px; }
+  .table td.full, .table td.c-issuer, .table td.c-buyer { overflow-wrap: anywhere; }
+  .ar-sec-title { display: none; }
+  .ar .c-sec .cell-stack { gap: 4px; }
+  .rtable td, .rtable th { padding-inline: 6px; }
+}
 @media (max-width: 720px) {
+  .shumway__head .seg, .shumway__head .seg__group { width: 100%; }
+  .shumway__head .seg button { flex: 1; padding: 0 4px; font-size: 0.7rem; }
   :root { --gutter: 16px; }
   .brand__tag { display: none; }
   .app-header { position: static; }
@@ -790,7 +824,7 @@ a.buyer__name:hover { color: var(--accent); }
   .dv__label { grid-area: label; }
   .dv__v { grid-area: value; }
   .dv__track { grid-area: track; }
-  .dv--axis { grid-template-areas: "axis axis"; }
+  .dv--axis, .dvchart--compact .dv--axis { grid-template-areas: "axis axis"; }
   .dv--axis > span { display: none; }
   .dv__axis { grid-area: axis; }
   .yr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "year value" "cov cov" "track track"; gap: 6px var(--s3); padding-bottom: 6px; border-bottom: 1px solid var(--line); }

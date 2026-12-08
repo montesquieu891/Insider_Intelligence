@@ -7,6 +7,8 @@
 // Superinvestors (13F-HR) views read GET /api/superinvestors[/{cik}] (== data/superinvestors.json,
 // data/managers/{cik}.json): declared holdings and published Q-o-Q rules, never a score.
 
+import { combinedBhar, effectiveCounts, observed, sliderImputation, zeroCrossing } from "./shumway.js";
+
 const API_BASE = (document.querySelector('meta[name="api-base"]')?.content || "").replace(/\/$/, "");
 const root = document.documentElement;
 const view = document.getElementById("view");
@@ -1401,7 +1403,81 @@ function survivalBlock(R) {
       <div class="dvchart dvchart--compact"><p class="dvgroup">${hLabel(20)}</p>${groups(20)}<p class="dvgroup">${hLabel(60)}</p>${groups(60)}${dvAxis(sc)}</div>
       <p class="note">${S.imputations} Tasa de aprobación de ADDV aplicada a los faltantes: ${ri(S.addv_pass_rate.num)} / ${ri(S.addv_pass_rate.den)} = ${rv(S.addv_pass_rate.value)}.</p>
     </section>
-  </div>`;
+  </div>
+  ${shumwayBlock(R)}`;
+}
+
+// ---- interactive Shumway bound: one imputed delisting return r for every non-M&A missing event
+// (M&A exits at 0 %), recomputed in the browser with web/shumway.js (== quant/survival_bounds.py).
+const SH_PRESETS = [[0, "Base", "= S1b"], [30, "Shumway", "= S2 · S3"], [100, "Pesimista", "más allá de S3"]];
+const SH_DEFAULT = 30;
+const shPct = (x) => { // fraction -> signed es percent with 2 decimals ("+0,61 %", "−2,70 %")
+  const v = Math.round(x * 1e4) / 100;
+  return rp(`${v > 0 ? "+" : ""}${(Object.is(v, -0) ? 0 : v).toFixed(2)}`);
+};
+const shR = (k) => rp(k ? `-${k}` : "0"); // slider position 0..100 -> "0 %" / "−30 %"
+function shumwayModel(R) {
+  const S = R.survival, eff = effectiveCounts(S);
+  return [20, 60].map((h) => {
+    const o = observed(S, h);
+    return { h, ...o, eff, cross: zeroCrossing(o.n, o.mean, eff) };
+  });
+}
+function shumwayRows(M, k) {
+  const r = -k / 100;
+  const sc = linScale([...M.map((m) => m.mean * 100), ...M.map((m) => 100 * combinedBhar(m.n, m.mean, m.eff, sliderImputation(-1)))]);
+  return html`${M.map((m) => {
+    const v = combinedBhar(m.n, m.mean, m.eff, sliderImputation(r));
+    return dvRow({
+      v: 100 * v, cls: v < 0 ? "dv--neg" : "dv--ink",
+      label: hLabel(m.h), sub: html`<span class="num muted">observado ${shPct(m.mean)} · n${NB}=${NB}${ri(m.n)}</span>`,
+      aria: `${hLabel(m.h)}: BHAR ajustado ${shPct(v)} con retorno imputado ${shR(k)}`,
+      valueText: shPct(v), note: html`<span class="num">Δ ${shPct(v - m.mean)}</span>`,
+    }, sc);
+  })}${dvAxis(sc)}`;
+}
+function shumwayBlock(R) {
+  const M = shumwayModel(R);
+  const effNon = ["near_non_ma", "late_non_ma", "unknown_timing"].reduce((a, g) => a + M[0].eff[g], 0);
+  return html`<section class="shumway" aria-labelledby="h-shumway">
+    <div class="shumway__head">
+      <h3 class="h3" id="h-shumway">Simulador: retorno imputado de deslistado</h3>
+      <span class="seg"><span class="seg__group seg__group--sm" role="group" aria-label="Escenarios del reporte" id="sh-seg">
+        ${SH_PRESETS.map(([k, name, tag]) => html`<button type="button" data-k="${k}" aria-pressed="${k === SH_DEFAULT}" title="${name} ${shR(k)} (${tag})">${name} ${shR(k)}</button>`)}</span></span>
+    </div>
+    <div class="shumway__body">
+      <div class="shumway__ctl">
+        <label class="label shumway__lbl" for="sh-range"><span>Retorno imputado a los ${rv(effNon.toFixed(1))} faltantes efectivos sin M&amp;A</span>
+          <output class="num shumway__r" id="sh-out" for="sh-range">${shR(SH_DEFAULT)}</output></label>
+        <input type="range" class="shumway__range" id="sh-range" min="0" max="100" step="1" value="${SH_DEFAULT}" aria-valuetext="${shR(SH_DEFAULT)}">
+        <div class="shumway__scale" aria-hidden="true">
+          ${[0, 25, 50, 75, 100].map((k) => html`<span class="num" style="left:${k}%">${shR(k)}</span>`)}
+          ${M.filter((m) => m.cross !== null && m.cross <= 0 && m.cross >= -1).map((m) => html`<i class="shumway__cross" style="left:${pos(-100 * m.cross)}" title="${hLabel(m.h)}: cruce por cero"><b class="num">${m.h}</b></i>`)}
+        </div>
+        <p class="note">El BHAR medio ajustado cruza cero con un retorno imputado de
+          ${M.map((m, i) => html`${i ? " y " : ""}<b class="num">≈${NB}${shR(Math.round(-100 * m.cross))}</b> en ${hLabel(m.h)}`)}
+          (r* = −n · BHAR<sub>obs</sub> / Σ faltantes efectivos sin M&amp;A; precisión entera porque los insumos publicados están redondeados a centésimas).
+          Las salidas por M&amp;A quedan en 0${NB}%. Con 0${NB}% se reproduce S1b y con −30${NB}%, S2 y S3: ningún faltante cercano sin M&amp;A
+          tiene precio ≥ US$${NB}2. −100${NB}% excede el peor escenario del reporte y es solo una cota de estrés.</p>
+      </div>
+      <div class="dvchart dvchart--compact" id="sh-chart" aria-live="polite">${shumwayRows(M, SH_DEFAULT)}</div>
+    </div>
+  </section>`;
+}
+function shumwayWire(R) {
+  const range = document.getElementById("sh-range");
+  if (!range) return;
+  const M = shumwayModel(R), out = document.getElementById("sh-out"), chart = document.getElementById("sh-chart");
+  const btns = [...document.querySelectorAll("#sh-seg button")];
+  const set = (k) => {
+    range.value = String(k);
+    range.setAttribute("aria-valuetext", shR(k));
+    out.textContent = shR(k);
+    chart.innerHTML = shumwayRows(M, k).s;
+    btns.forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.k) === k)));
+  };
+  range.addEventListener("input", () => set(Number(range.value)));
+  btns.forEach((b) => b.addEventListener("click", () => set(Number(b.dataset.k))));
 }
 
 async function renderResearch(token) {
@@ -1568,6 +1644,7 @@ async function renderResearch(token) {
     document.getElementById("yr-chart").innerHTML = yearsChart(R, yrH).s;
     document.getElementById("yr-table").innerHTML = yearsTable(R, yrH).s;
   });
+  shumwayWire(R);
 }
 
 // ------------------------------------------------------------------ view: Argentina watchlist

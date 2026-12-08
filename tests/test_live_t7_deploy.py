@@ -11,6 +11,8 @@ import hashlib
 import inspect
 import json
 import logging
+import re
+import struct
 import warnings
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -144,6 +146,30 @@ def test_export_index_static_marker_assets_and_vercel(exported: dict[str, Any]) 
     for src_ in ("/", "/index.html", "/data/(.*)"):
         assert headers[src_]["Cache-Control"] == "no-cache, must-revalidate"
     assert "max-age=300" in headers["/static/(.*)"]["Cache-Control"]
+
+
+OG_IMAGE = "https://insider-intelligence-gules.vercel.app/static/og-card.png"
+
+
+def test_export_ships_the_open_graph_card(exported: dict[str, Any]) -> None:
+    """web/og-card.png -> dist/static/og-card.png (1200x630 PNG), referenced by absolute URL."""
+    out = exported["out"]
+    png = (out / "static" / "og-card.png").read_bytes()
+    assert png == (DEFAULT_WEB_DIR / "og-card.png").read_bytes()
+    assert png[:8] == b"\x89PNG\r\n\x1a\n" and png[12:16] == b"IHDR"
+    assert struct.unpack(">II", png[16:24]) == (1200, 630)
+    html = (out / "index.html").read_text(encoding="utf-8")
+    metas = dict(re.findall(r'<meta (?:property|name)="((?:og|twitter):[\w:]+)" content="([^"]*)"',
+                            html))
+    for key in ("og:title", "og:description", "og:type", "og:url", "og:image", "twitter:card"):
+        assert metas.get(key), key
+    assert metas["og:image"] == metas["twitter:image"] == OG_IMAGE  # absolute: never rewritten
+    assert metas["og:url"] == "https://insider-intelligence-gules.vercel.app/"
+    assert metas["og:type"] == "website" and metas["twitter:card"] == "summary_large_image"
+    assert (metas["og:image:width"], metas["og:image:height"]) == ("1200", "630")
+    blurb = (metas["og:description"] + metas["twitter:description"]).lower()
+    assert "sin scores ni promesas de rendimiento" in blurb
+    assert not re.search(r"alfa|alpha|garantiza|ganancia", blurb)  # no performance promise
 
 
 def test_export_is_deterministic_and_safe(synced: dict[str, Any], tmp_path: Path  # noqa: F811

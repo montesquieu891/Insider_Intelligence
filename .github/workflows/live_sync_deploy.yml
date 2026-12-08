@@ -49,9 +49,9 @@ jobs:
       # keys a cache by its path list, so v1 entries could not be restored anyway.
       CACHE_PREFIX: live-data-v2-
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
@@ -84,7 +84,7 @@ jobs:
 
       # Restore/save are split so the cache is saved even when a later step fails.
       - name: Restore live EDGAR cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             data/live/raw
@@ -158,7 +158,7 @@ jobs:
 
       - name: Upload dist/ (verification artifact)
         if: steps.vercel.outputs.enabled != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dist-${{ github.run_id }}
           path: dist/
@@ -176,7 +176,7 @@ jobs:
 
       - name: Save live EDGAR cache
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             data/live/raw
